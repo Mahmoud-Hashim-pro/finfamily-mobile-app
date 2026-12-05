@@ -8,6 +8,7 @@ import 'core/auth_state.dart';
 import 'core/biometric_service.dart';
 import 'core/connectivity_service.dart';
 import 'core/notification_service.dart';
+import 'core/update_checker.dart';
 import 'features/auth/splash_screen.dart';
 import 'features/auth/role_select_screen.dart';
 
@@ -78,8 +79,12 @@ class _FinFamilyAppState extends State<FinFamilyApp> with WidgetsBindingObserver
       if (mounted) {
         setState(() => _biometricLocked = true);
       }
-    } else if (state == AppLifecycleState.resumed && _biometricLocked) {
-      _promptBiometricUnlock();
+    } else if (state == AppLifecycleState.resumed) {
+      if (_biometricLocked) {
+        _promptBiometricUnlock();
+      } else {
+        UpdateChecker.checkForUpdatesOnResume(rootNavigatorKey.currentContext);
+      }
     }
   }
 

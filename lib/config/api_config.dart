@@ -30,8 +30,8 @@ class ApiConfig {
   // App Version & Release Configuration (FF-05 & FF-31)
   // Release CI passes --dart-define=APP_VERSION/APP_BUILD_NUMBER from pubspec.yaml.
   // These defaults MUST be bumped together with pubspec.yaml `version:` (CI and tests fail on drift).
-  static const String currentAppVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.3.0');
-  static const int currentAppBuildNumber = int.fromEnvironment('APP_BUILD_NUMBER', defaultValue: 19);
+  static const String currentAppVersion = String.fromEnvironment('APP_VERSION', defaultValue: '1.3.1');
+  static const int currentAppBuildNumber = int.fromEnvironment('APP_BUILD_NUMBER', defaultValue: 20);
 
   // Auth endpoints
   static const String parentRegister = '/auth/register';

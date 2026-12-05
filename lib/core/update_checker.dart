@@ -8,6 +8,7 @@ import 'package:crypto/crypto.dart';
 import '../config/api_config.dart';
 import '../config/theme.dart';
 import 'api_client.dart';
+import 'notification_service.dart';
 
 class UpdateChecker {
   // Current installed app version & build number (aligned with pubspec.yaml and ApiConfig)
@@ -16,6 +17,9 @@ class UpdateChecker {
 
   // Singleton guard against concurrent checks or overlapping dialogs
   static bool _isCheckingOrShowing = false;
+  static DateTime? _lastCheckedAt;
+  static String? _dismissedVersionThisSession;
+  static const Duration _resumeThrottle = Duration(minutes: 5);
 
   /// Compares semantic versions and build numbers safely.
   /// Never prompts for downgrades. Returns true ONLY if latest > current.
@@ -90,10 +94,22 @@ class UpdateChecker {
     }
   }
 
+  /// Lightweight check triggered whenever the app resumes from background,
+  /// throttled so returning frequently never slows the app down.
+  static Future<void> checkForUpdatesOnResume(BuildContext? context) async {
+    if (context == null || !context.mounted) return;
+    final last = _lastCheckedAt;
+    if (last != null && DateTime.now().difference(last) < _resumeThrottle) {
+      return;
+    }
+    await checkForUpdates(context);
+  }
+
   /// Checks backend for available updates and presents an undismissible dialog for mandatory updates.
-  static Future<void> checkForUpdates(BuildContext context) async {
+  static Future<void> checkForUpdates(BuildContext context, {bool force = false}) async {
     if (_isCheckingOrShowing) return;
     _isCheckingOrShowing = true;
+    _lastCheckedAt = DateTime.now();
 
     try {
       final res = await ApiClient().get(ApiConfig.appVersion);
@@ -121,8 +137,22 @@ class UpdateChecker {
       }
 
       final hasUpdate = isNewerVersion(latestVersion, currentVersion, latestBuild, currentBuildNumber);
+      if (!hasUpdate) return;
 
-      if (hasUpdate && context.mounted) {
+      if (!force && !isMandatory && _dismissedVersionThisSession == latestVersion) {
+        return;
+      }
+
+      // Surface an OS notification alert as well so the user sees the update immediately
+      try {
+        await NotificationService().showLocalNotification(
+          id: 9001,
+          title: 'يتوفر تحديث جديد لتطبيق FinFamily 🚀',
+          body: 'الإصدار $latestVersion متاح الآن. افتح التطبيق للتحديث التلقائي.',
+        );
+      } catch (_) {}
+
+      if (context.mounted) {
         await showDialog(
           context: context,
           barrierDismissible: !isMandatory,
@@ -136,6 +166,9 @@ class UpdateChecker {
             expectedSha256: (expectedSha256 != null && expectedSha256.isNotEmpty) ? expectedSha256 : null,
           ),
         );
+        if (!isMandatory) {
+          _dismissedVersionThisSession = latestVersion;
+        }
       }
     } catch (_) {
       // Silent catch if offline or timeout, so app startup is never blocked

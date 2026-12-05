@@ -240,7 +240,7 @@ class _ParentMfaSettingsScreenState extends State<ParentMfaSettingsScreen> {
     if (_isCheckingUpdate) return;
     setState(() => _isCheckingUpdate = true);
     try {
-      await UpdateChecker.checkForUpdates(context);
+      await UpdateChecker.checkForUpdates(context, force: true);
     } finally {
       if (mounted) {
         setState(() => _isCheckingUpdate = false);
