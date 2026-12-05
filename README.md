@@ -1,6 +1,6 @@
 # FinFamily Mobile App 👨‍👩‍👧‍👦💳
 
-**FinFamily** is Egypt's first digital financial-literacy mobile platform empowering parents with smart financial oversight and giving children (ages 6–15) their first simulated open-loop **Meeza Card**, missions, savings goals, and gamified financial education.
+**FinFamily** is Egypt's first digital financial-literacy mobile platform empowering parents with smart financial oversight and giving children (ages 6–15) their first simulated open-loop **Meeza Card**, missions, savings goals, and gamified financial education — built for **both Android & iOS (iPhone/iPad)**.
 
 Built with **Flutter & Dart**, connecting directly to the production **FastAPI + PostgreSQL** backend.
 
@@ -9,50 +9,46 @@ Built with **Flutter & Dart**, connecting directly to the production **FastAPI +
 ## 🌟 Key Features
 
 ### 👪 Parent Portal
-* **Family Dashboard**: Real-time family overview, total balance, spending trends, and quick allowance transfers.
-* **Smart Allowance**: Instant one-tap transfers ("Disburse Now") with scheduled automated distribution on the roadmap.
-* **Granular Spending Limits**: Daily, weekly, and monthly limits per child with category-based restrictions (e.g. block Gaming or Fast Food).
-* **Card Controls**: Instant freeze, unfreeze, PIN reset, and deactivation for simulated Meeza cards.
-* **Approvals Hub**: Review and approve/reject chore submissions, reward redemptions, and high-value transactions.
-* **AI Parent Coach**: Financial parenting assistant with family-specific context.
-* **Two-Factor Authentication (2FA)**: Mandatory for Administrators, optional & recommended for Parents (TOTP-based via Google/Microsoft Authenticator & backup recovery codes).
+* **Family Dashboard**: Real-time family overview, interactive balance/savings charts (`fl_chart`), smart family insights banner, tappable family code, and per-child transaction statements.
+* **Insights, Activity & Audit Hub**: Dedicated 3-tab hub wired to `/family/insights`, `/family/activity`, and `/audit-logs`.
+* **Notifications Center**: Live in-app notifications feed + native Android/iOS local push alerts for approvals, chores, card actions, and security notices.
+* **Smart Allowance**: Instant one-tap disbursements with cryptographic idempotency protection and horizontally scrollable multi-child selector.
+* **Granular Spending Limits**: Daily, weekly, and monthly limits per child with full category restrictions (Gaming, Food, Groceries, Shopping, Entertainment, Education, Books, Sports, Electronics, Toys, etc.).
+* **Card Controls**: Instant freeze, unfreeze, card replacement, and PIN reset.
+* **Approvals Hub**: Approve or reject chore submissions (with custom rejection note), reward redemptions, and over-limit card purchases.
+* **Security & Settings Hub**: TOTP 2FA with scannable **QR Code**, remaining recovery codes tracker, Change/Set Password, **Biometric App Lock (Fingerprint / Face ID)**, **Dark Mode**, Privacy Policy & Terms of Service, and Account Deletion.
+* **AI Parent Coach**: Safe financial parenting assistant with structured error recovery and PII redaction.
 
 ### 🧒 Child Experience
-* **Child Home**: Friendly greeting, level progression, streaks, and quick action cards.
-* **Interactive Meeza Card**: 3D flip card animation with live masked card details, freeze toggle, POS purchase simulator, and spend logs.
-* **Missions & Chores**: Complete tasks to earn pocket money (requires parent approval) and request reward redemptions.
-* **Savings Goals**: Visual piggy bank tracker with goal timelines and AI-driven saving tips.
-* **Learn & Mini-Games**: 6 comprehensive financial literacy curriculum modules and 10 interactive educational mini-games (Needs vs. Wants, Guess the Price, Budget Challenge, Scam Detective, etc.).
-* **AI Kid Coach**: Safe, bilingual financial buddy for answering money questions.
-* **Sibling Leaderboard**: Friendly competition to promote smart saving habits.
+* **Child Home**: Dynamic greeting, real actionable challenge card, notifications bell, level/XP progress, and streaks.
+* **Interactive Meeza Card**: 3D flip card with customizable **card color themes** (`PATCH /wallet/me/card-theme`), POS purchase simulator with idempotency, real decline reasons, and filterable dated transaction logs.
+* **Wallet & Piggy Bank**: Interactive `fl_chart` spending breakdown donut chart, savings overview, and savings goals with ETA & AI tips.
+* **Missions & Rewards**: Complete chores, submit proofs, and request reward redemptions.
+* **Learn & 11 Multi-Question Mini-Games**: 6 financial literacy lessons + 11 interactive multi-question quizzes verified against the server answer key, awarding XP, coins, badges, and Perfect Day Bonus.
+* **AI Kid Coach & Sibling Leaderboard**: Safe bilingual buddy + family XP rankings.
+
+---
+
+## 📱 Cross-Platform Support (Android & iOS)
+* **Android**: Custom adaptive FinFamily launcher icon, native deep-navy launch splash, R8/ProGuard shrinking, signed APK + Google Play App Bundle (`.aab`), and Android 8+ in-app update verification.
+* **iOS (iPhone & iPad)**: Full `AppIcon.appiconset` (all Apple sizes), native `#02102E` `LaunchScreen.storyboard`, `Info.plist` with Face ID / Camera / Photo permissions, strict App Transport Security (HTTPS-only), and automated macOS Xcode CI verification.
 
 ---
 
 ## 🚀 Getting Started
 
-### Prerequisites
-* Flutter SDK (3.10.0 or higher)
-* Dart SDK (3.0.0 or higher)
-* Android Studio / Xcode / VS Code with Flutter extension
-
-### Installation & Run
-
 ```bash
-# 1. Clone the repository
 git clone https://github.com/Mahmoud-Hashim-pro/finfamily-mobile-app.git
 cd finfamily-mobile-app
-
-# 2. Install dependencies
 flutter pub get
-
-# 3. Run on your connected device or emulator
 flutter run
 ```
 
-### Backend Configuration
-The app is configured by default to connect to the live backend:
+Default live API URL (`lib/config/api_config.dart`):
 ```dart
-// lib/config/api_config.dart
-static const String baseUrl = 'https://fin-family.app/api';
+static const String baseUrl = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: 'https://finfamily-backend.vercel.app/api',
+);
 ```
-You can switch it to `http://10.0.2.2:8000/api` for local Android emulator development.
+Override for local emulator development via `--dart-define=API_BASE_URL=http://10.0.2.2:8000/api`.

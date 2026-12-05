@@ -5,6 +5,7 @@ import '../../core/api_client.dart';
 import '../../core/error_handler.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
+import '../auth/auth_input_utils.dart';
 
 /// Chore category sent to POST /missions. It must be one of the backend's ALLOWED_SPENDING_CATEGORIES
 /// (MissionCreate.validate_category) — 'Home' is the MissionCreate default and fits household chores.
@@ -115,6 +116,7 @@ class _CreateChoreDialogState extends State<CreateChoreDialog> {
 
   Future<void> _submitChore() async {
     final title = _titleController.text.trim();
+    final desc = _descController.text.trim();
     final reward = parseChoreReward(_rewardController.text);
 
     if (title.isEmpty) {
@@ -135,14 +137,11 @@ class _CreateChoreDialogState extends State<CreateChoreDialog> {
       _errorMessage = null;
     });
 
-    final payload = {
+    final payload = <String, dynamic>{
       'assigned_to_id': _selectedChildId,
-      'child_id': _selectedChildId,
       'title': title,
-      'description': _descController.text.trim(),
+      if (desc.isNotEmpty) 'description': desc,
       'reward': reward,
-      'reward_egp': reward,
-      'reward_coins': (reward * 5).toInt(),
       'category': _selectedCategory,
       'icon': _selectedIcon,
       'due_label': _selectedDueLabel,
@@ -178,213 +177,255 @@ class _CreateChoreDialogState extends State<CreateChoreDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
     return PopScope(
       canPop: !_isSubmitting,
       child: Dialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      backgroundColor: Colors.white,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(22),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Row(
-                  children: [
-                    Text('🧹', style: TextStyle(fontSize: 24)),
-                    SizedBox(width: 8),
-                    Text(
-                      'إضافة مهمة منزلية جديدة',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                        color: AppTheme.navy,
-                      ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+        backgroundColor: AppTheme.cardBg(context),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(22),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: Row(
+                      children: [
+                        const Text('🧹', style: TextStyle(fontSize: 24)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'إضافة مهمة منزلية جديدة',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                              color: AppTheme.titleColor(context),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close, size: 20),
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ],
-            ),
-            const SizedBox(height: 14),
-
-            if (_errorMessage != null) ...[
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: AppTheme.coral.withOpacity(0.1),
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: AppTheme.coral.withOpacity(0.3)),
-                ),
-                child: Text(
-                  _errorMessage!,
-                  style: const TextStyle(color: AppTheme.coral, fontSize: 12),
-                ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                  ),
+                ],
               ),
               const SizedBox(height: 14),
-            ],
 
-            // Child Picker
-            const Text(
-              'تخصيص للطفل:',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.navy),
-            ),
-            const SizedBox(height: 8),
-            if (_isLoadingChildren)
-              const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
-            else if (_children.isEmpty)
-              const Text('لا يوجد أطفال في العائلة', style: TextStyle(color: AppTheme.coral, fontSize: 12))
-            else
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                decoration: BoxDecoration(
-                  color: AppTheme.backgroundLight,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppTheme.cardBorder),
+              if (_errorMessage != null) ...[
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.coral.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
+                  ),
+                  child: Text(
+                    _errorMessage!,
+                    style: const TextStyle(color: AppTheme.coral, fontSize: 12),
+                  ),
                 ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<String>(
-                    isExpanded: true,
-                    value: _selectedChildId,
-                    items: _children.map((c) {
-                      final id = c['id']?.toString() ?? '';
-                      final name = c['name'] ?? c['full_name'] ?? 'طفل';
-                      final avatar = (c['avatar'] ?? c['avatar_url'] ?? '👦').toString();
-                      return DropdownMenuItem<String>(
-                        value: id,
-                        child: Row(
-                          children: [
-                            Text(avatar, style: const TextStyle(fontSize: 18)),
-                            const SizedBox(width: 8),
-                            Text(name, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                          ],
-                        ),
-                      );
-                    }).toList(),
-                    onChanged: (val) => setState(() => _selectedChildId = val),
+                const SizedBox(height: 14),
+              ],
+
+              // Child Picker
+              Text(
+                'تخصيص للطفل:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.titleColor(context)),
+              ),
+              const SizedBox(height: 8),
+              if (_isLoadingChildren)
+                const Center(child: Padding(padding: EdgeInsets.all(8), child: CircularProgressIndicator()))
+              else if (_children.isEmpty)
+                const Text('لا يوجد أطفال في العائلة', style: TextStyle(color: AppTheme.coral, fontSize: 12))
+              else
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: AppTheme.scaffoldBg(context),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: AppTheme.borderColor(context)),
+                  ),
+                  child: DropdownButtonHideUnderline(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: _selectedChildId,
+                      items: _children.map((c) {
+                        final id = c['id']?.toString() ?? '';
+                        final name = (c['name'] ?? c['full_name'] ?? 'طفل').toString();
+                        final avatar = childAvatarOf(c is Map ? c : null);
+                        return DropdownMenuItem<String>(
+                          value: id,
+                          child: Row(
+                            children: [
+                              Text(avatar, style: const TextStyle(fontSize: 18)),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                      onChanged: _isSubmitting ? null : (val) => setState(() => _selectedChildId = val),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+
+              // Title
+              Text(
+                'عنوان المهمة:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.titleColor(context)),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _titleController,
+                decoration: InputDecoration(
+                  hintText: 'مثال: ترتيب السرير والغرفة، حل واجب الرياضيات',
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: AppTheme.borderColor(context)),
                   ),
                 ),
               ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 14),
 
-            // Title
-            const Text(
-              'عنوان المهمة:',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.navy),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _titleController,
-              decoration: InputDecoration(
-                hintText: 'مثال: ترتيب السرير والغرفة، حل واجب الرياضيات',
-                filled: true,
-                fillColor: AppTheme.backgroundLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: AppTheme.cardBorder)),
+              // Optional Description
+              TextField(
+                controller: _descController,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: 'وصف المهمة (اختياري)',
+                  hintText: 'تفاصيل أو تعليمات إضافية للطفل...',
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide(color: AppTheme.borderColor(context)),
+                  ),
+                ),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 16),
 
-            // Reward
-            const Text(
-              'المكافأة المالية (ج.م):',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.navy),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _rewardController,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(
-                suffixText: 'ج.م',
-                filled: true,
-                fillColor: AppTheme.backgroundLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              // Reward
+              Text(
+                'المكافأة المالية (ج.م):',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.titleColor(context)),
               ),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 6,
-              children: [5, 10, 15, 20, 50].map((amt) {
-                return ActionChip(
-                  label: Text('+$amt ج.م', style: const TextStyle(fontSize: 11)),
-                  onPressed: () => setState(() => _rewardController.text = amt.toString()),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _rewardController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  suffixText: 'ج.م',
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                children: [5, 10, 15, 20, 50].map((amt) {
+                  return ActionChip(
+                    label: Text('+$amt ج.م', style: const TextStyle(fontSize: 11)),
+                    onPressed: () => setState(() => _rewardController.text = amt.toString()),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
 
-            // Category & Icon
-            const Text(
-              'أيقونة المهمة:',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.navy),
-            ),
-            const SizedBox(height: 8),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: _icons.map((ic) {
-                  final isSel = _selectedIcon == ic;
-                  return GestureDetector(
-                    onTap: () => setState(() => _selectedIcon = ic),
-                    child: Container(
-                      margin: const EdgeInsets.only(left: 6),
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: isSel ? AppTheme.navy.withOpacity(0.1) : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: isSel ? AppTheme.navy : AppTheme.cardBorder),
+              // Icon
+              Text(
+                'أيقونة المهمة:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.titleColor(context)),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _icons.map((ic) {
+                    final isSel = _selectedIcon == ic;
+                    return GestureDetector(
+                      onTap: () => setState(() => _selectedIcon = ic),
+                      child: Container(
+                        margin: const EdgeInsetsDirectional.only(end: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: isSel
+                              ? (isDark ? AppTheme.emerald : AppTheme.navy).withValues(alpha: 0.14)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: isSel
+                                ? (isDark ? AppTheme.emerald : AppTheme.navy)
+                                : AppTheme.borderColor(context),
+                          ),
+                        ),
+                        child: Text(ic, style: const TextStyle(fontSize: 20)),
                       ),
-                      child: Text(ic, style: const TextStyle(fontSize: 20)),
+                    );
+                  }).toList(),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Due Date
+              Text(
+                'موعد الإنجاز المستهدف:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.titleColor(context)),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                children: _dueLabels.map((lbl) {
+                  final isSel = _selectedDueLabel == lbl;
+                  return ChoiceChip(
+                    label: Text(lbl),
+                    selected: isSel,
+                    onSelected: (selected) {
+                      if (selected) setState(() => _selectedDueLabel = lbl);
+                    },
+                    selectedColor: AppTheme.navy,
+                    labelStyle: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: isSel ? Colors.white : AppTheme.titleColor(context),
                     ),
                   );
                 }).toList(),
               ),
-            ),
-            const SizedBox(height: 16),
+              const SizedBox(height: 24),
 
-            // Due Date
-            const Text(
-              'موعد الإنجاز المستهدف:',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: AppTheme.navy),
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              children: _dueLabels.map((lbl) {
-                final isSel = _selectedDueLabel == lbl;
-                return ChoiceChip(
-                  label: Text(lbl),
-                  selected: isSel,
-                  onSelected: (selected) {
-                    if (selected) setState(() => _selectedDueLabel = lbl);
-                  },
-                  selectedColor: AppTheme.navy,
-                  labelStyle: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
-                    color: isSel ? Colors.white : AppTheme.navy,
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 24),
-
-            // Buttons
-            CustomButton(
-              text: 'إضافة المهمة للطفل 🚀',
-              backgroundColor: AppTheme.emerald,
-              isLoading: _isSubmitting,
-              onPressed: _submitChore,
-            ),
-          ],
+              // Submit
+              CustomButton(
+                text: 'إضافة المهمة للطفل 🚀',
+                backgroundColor: AppTheme.emerald,
+                isLoading: _isSubmitting,
+                onPressed: _submitChore,
+              ),
+            ],
+          ),
         ),
       ),
-    ));
+    );
   }
 }

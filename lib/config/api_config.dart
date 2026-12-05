@@ -4,7 +4,19 @@ class ApiConfig {
     'API_BASE_URL',
     defaultValue: 'https://finfamily-backend.vercel.app/api',
   );
-  
+
+  /// Derives web origin from [baseUrl] so legal links (/privacy, /terms) follow environment flavors.
+  static String get webOrigin {
+    final uri = Uri.tryParse(baseUrl);
+    if (uri != null && uri.hasScheme && uri.host.isNotEmpty) {
+      return uri.hasPort ? '${uri.scheme}://${uri.host}:${uri.port}' : '${uri.scheme}://${uri.host}';
+    }
+    return 'https://finfamily-backend.vercel.app';
+  }
+
+  static String get privacyPolicyUrl => '$webOrigin/privacy';
+  static String get termsOfServiceUrl => '$webOrigin/terms';
+
   // Timeout settings
   static const Duration connectTimeout = Duration(seconds: 30);
   static const Duration receiveTimeout = Duration(seconds: 30);
@@ -28,7 +40,11 @@ class ApiConfig {
   static const String childLogin = '/auth/child/login';
   static const String childLookup = '/auth/child/lookup';
   static const String currentUser = '/auth/me';
+  static const String logout = '/auth/logout';
+  static const String reauth = '/auth/reauth';
+  static const String deleteAccount = '/auth/account';
   static const String familyCode = '/auth/family/code';
+  static const String familyCodeRotate = '/auth/family/code/rotate';
   static const String familyChildren = '/auth/family/children';
   static const String createChild = '/auth/children';
   static const String mfaStatus = '/auth/mfa/status';
@@ -36,6 +52,7 @@ class ApiConfig {
   static const String mfaEnable = '/auth/mfa/enable';
   static const String mfaVerify = '/auth/mfa/verify';
   static const String mfaDisable = '/auth/mfa/disable';
+  static const String mfaRecoveryStatus = '/auth/mfa/recovery-codes/status';
   static const String mfaRecoveryRegenerate = '/auth/mfa/recovery-codes/regenerate';
   static const String forgotPassword = '/auth/forgot-password';
   static const String resetPassword = '/auth/reset-password';
@@ -45,26 +62,27 @@ class ApiConfig {
   static const String familyOverview = '/family/overview';
   static const String familyInsights = '/family/insights';
   static const String familyActivity = '/family/activity';
-  static const String familyMembers = '/family/members';
-  static const String familyCards = '/family/cards';
-  static const String allowances = '/family/allowances';
-  static const String instantAllowance = '/family/allowances/instant';
-  static const String spendingLimits = '/family/spending-limits';
-  static const String approvals = '/family/approvals';
   static const String auditLogs = '/audit-logs';
+  static const String notifications = '/notifications';
+  static const String notificationsDeviceToken = '/notifications/device-token';
   static const String missionsFamily = '/missions/family';
   static const String missionsCreate = '/missions';
   static const String cardPurchasesFamily = '/card/purchases/family';
 
   // Child & Gamification endpoints
   static const String walletMe = '/wallet/me';
+  static const String walletCardTheme = '/wallet/me/card-theme';
   static const String missionsMine = '/missions/mine';
   static const String transactionsMine = '/transactions/mine';
   static const String goalsMe = '/wallet/me/goals';
   static const String gamesComplete = '/games/complete';
+  static const String lessonsCompleted = '/lessons/completed';
+  static const String lessonsComplete = '/lessons/complete';
   static const String badgesMine = '/badges/mine';
   static const String cardPurchasesMine = '/card/purchases/mine';
+  static const String cardPurchases = '/card/purchases';
   static const String missions = '/missions';
+  static const String missionsRedeem = '/missions/redeem';
   static const String goals = '/wallet/me/goals';
   static const String transactions = '/transactions/mine';
   static const String aiCoach = '/functions/aiCoach';
@@ -76,6 +94,7 @@ class ApiConfig {
   static const String adminTransactions = '/admin/transactions';
   static const String adminDbHealth = '/admin/database/health';
   static const String adminSecurityAlerts = '/admin/security/alerts';
+  static const String adminSecurityBeacon = '/admin/security/beacon';
   static const String adminLogin = '/admin/auth/login';
   static const String adminMfaVerify = '/admin/auth/mfa/verify';
 
@@ -88,7 +107,12 @@ class ApiConfig {
   static String childCardStatus(String childId) => '/wallet/child/$childId/card-status';
   static String childCardReplace(String childId) => '/wallet/child/$childId/card/replace';
   static String childAllowance(String childId) => '/wallet/child/$childId/allowance';
+  static String childTransactions(String childId) => '/transactions/child/$childId';
+  static String childResetPin(String childId) => '/auth/parent/children/$childId/reset-pin';
+  static String childDelete(String childId) => '/auth/parent/children/$childId';
   static String goalDeposit(String goalId) => '/wallet/me/goals/$goalId/deposit';
   static String goalWithdraw(String goalId) => '/wallet/me/goals/$goalId/withdraw';
   static String goalDelete(String goalId) => '/wallet/me/goals/$goalId';
+  static String adminCardStatus(String walletId) => '/admin/cards/$walletId/status';
+  static String adminUserStatus(String userId) => '/admin/users/$userId/status';
 }

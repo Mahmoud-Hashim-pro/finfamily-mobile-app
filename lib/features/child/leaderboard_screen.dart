@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../config/api_config.dart';
 import '../../config/theme.dart';
-import '../../core/auth_state.dart';
 import '../../core/api_client.dart';
+import '../../core/auth_state.dart';
 import '../../core/error_handler.dart';
+import '../auth/auth_input_utils.dart';
 
 class LeaderboardScreen extends StatefulWidget {
   const LeaderboardScreen({super.key});
@@ -31,14 +33,21 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       });
     }
     try {
-      final auth = Provider.of<AuthState>(context, listen: false);
-      final currentUserId = auth.user?['id'];
+      AuthState? auth;
+      try {
+        auth = Provider.of<AuthState>(context, listen: false);
+      } catch (_) {
+        auth = null;
+      }
+      final currentUserId = auth?.user?['id'];
 
-      final res = await ApiClient().get('/auth/family/children');
-      final kids = (res.data['children'] as List?) ?? [];
+      final res = await ApiClient().get(ApiConfig.familyChildren);
+      final kids = (res.data is Map ? res.data['children'] : null) as List? ?? [];
 
       // Sort by XP descending
-      final sortedKids = List<Map<String, dynamic>>.from(kids);
+      final sortedKids = List<Map<String, dynamic>>.from(
+        kids.whereType<Map>().map((m) => Map<String, dynamic>.from(m)),
+      );
       sortedKids.sort((a, b) {
         final xpA = (a['xp'] as num?)?.toInt() ?? 0;
         final xpB = (b['xp'] as num?)?.toInt() ?? 0;
@@ -48,11 +57,14 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       final List<Map<String, dynamic>> loaded = [];
       for (int i = 0; i < sortedKids.length; i++) {
         final k = sortedKids[i];
-        final isCurrent = k['id'] == currentUserId;
+        final isCurrent = currentUserId != null && k['id'] == currentUserId;
+        final rawName = (k['full_name'] ?? 'بطل مالي').toString();
         loaded.add({
           'rank': i + 1,
-          'name': isCurrent ? '${k['full_name']} (أنت)' : (k['full_name'] ?? 'بطل مالي'),
-          'avatar': i == 0 ? '👑' : (i == 1 ? '🥈' : (i == 2 ? '🥉' : (k['avatar'] ?? k['avatar_url'] ?? '👦').toString())),
+          'name': isCurrent ? '$rawName (أنت)' : rawName,
+          'avatar': i == 0
+              ? '👑'
+              : (i == 1 ? '🥈' : (i == 2 ? '🥉' : childAvatarOf(k))),
           'xp': (k['xp'] as num?)?.toInt() ?? 0,
           'level': (k['level'] as num?)?.toInt() ?? 1,
           'streak': (k['streak'] as num?)?.toInt() ?? 0,
@@ -91,8 +103,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('لوحة شرف الأبطال 🏆'),
       ),
@@ -138,7 +152,54 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
+
+                // Non-blocking error banner when refresh fails but cached rankings exist
+                if (_errorMessage != null && _rankings.isNotEmpty)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: AppTheme.coral.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.warning_amber_rounded, color: AppTheme.coral, size: 18),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _errorMessage!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              color: AppTheme.coral,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _loadLeaderboard,
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            minimumSize: Size.zero,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          ),
+                          child: const Text(
+                            'تحديث',
+                            style: TextStyle(
+                              color: AppTheme.coral,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
 
                 if (_isLoading)
                   Expanded(
@@ -153,19 +214,23 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.cardBg(context),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.red.shade100),
+                          border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.error_outline, size: 44, color: Colors.redAccent),
+                            const Icon(Icons.error_outline, size: 44, color: AppTheme.coral),
                             const SizedBox(height: 12),
                             Text(
                               _errorMessage!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 13, color: AppTheme.navy, fontWeight: FontWeight.bold),
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: AppTheme.titleColor(context),
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                             const SizedBox(height: 16),
                             ElevatedButton.icon(
@@ -188,27 +253,27 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                       Container(
                         padding: const EdgeInsets.all(24),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.cardBg(context),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppTheme.cardBorder),
+                          border: Border.all(color: AppTheme.borderColor(context)),
                         ),
-                        child: const Column(
+                        child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('🌟', style: TextStyle(fontSize: 36)),
-                            SizedBox(height: 8),
+                            const Text('🌟', style: TextStyle(fontSize: 36)),
+                            const SizedBox(height: 8),
                             Text(
                               'أنت أول بطل مسجل في عائلتك!',
                               style: TextStyle(
                                 fontSize: 15,
                                 fontWeight: FontWeight.bold,
-                                color: AppTheme.navy,
+                                color: AppTheme.titleColor(context),
                               ),
                             ),
-                            SizedBox(height: 4),
+                            const SizedBox(height: 4),
                             Text(
                               'أنجز المهام وجمّع النقاط لتتصدر القمة.',
-                              style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                              style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
                             ),
                           ],
                         ),
@@ -223,22 +288,22 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                       separatorBuilder: (_, __) => const SizedBox(height: 12),
                       itemBuilder: (context, index) {
                         final r = _rankings[index];
-                        final bool isCurrent = r['isCurrent'] ?? false;
+                        final bool isCurrent = r['isCurrent'] == true;
 
                         return Container(
                           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppTheme.cardBg(context),
                             borderRadius: BorderRadius.circular(18),
                             border: Border.all(
-                              color: isCurrent ? AppTheme.emerald : AppTheme.cardBorder,
+                              color: isCurrent ? AppTheme.emerald : AppTheme.borderColor(context),
                               width: isCurrent ? 2 : 1,
                             ),
                             boxShadow: [
                               BoxShadow(
                                 color: isCurrent
-                                    ? AppTheme.emerald.withOpacity(0.08)
-                                    : Colors.black.withOpacity(0.02),
+                                    ? AppTheme.emerald.withValues(alpha: 0.08)
+                                    : Colors.black.withValues(alpha: isDark ? 0.14 : 0.02),
                                 blurRadius: 10,
                                 offset: const Offset(0, 4),
                               ),
@@ -256,7 +321,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                           ? const Color(0xFFE2E8F0)
                                           : (r['rank'] == 3
                                               ? const Color(0xFFFED7AA)
-                                              : Colors.grey.shade100)),
+                                              : (isDark
+                                                  ? Colors.white.withValues(alpha: 0.1)
+                                                  : Colors.grey.shade100))),
                                   shape: BoxShape.circle,
                                 ),
                                 child: Center(
@@ -264,28 +331,38 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                     '${r['rank']}',
                                     style: TextStyle(
                                       fontWeight: FontWeight.w900,
-                                      color: r['rank'] == 1 ? AppTheme.navyDark : AppTheme.navy,
+                                      color: r['rank'] == 1
+                                          ? AppTheme.navyDark
+                                          : (r['rank'] <= 3
+                                              ? AppTheme.navy
+                                              : AppTheme.titleColor(context)),
                                     ),
                                   ),
                                 ),
                               ),
-                              const SizedBox(width: 14),
-                              Text(r['avatar'], style: const TextStyle(fontSize: 24)),
+                              const SizedBox(width: 12),
+                              Text((r['avatar'] ?? '👦').toString(), style: const TextStyle(fontSize: 24)),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Text(
-                                      r['name'],
+                                      (r['name'] ?? '').toString(),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontWeight: FontWeight.bold,
                                         fontSize: 14,
-                                        color: isCurrent ? AppTheme.emeraldDark : AppTheme.navy,
+                                        color: isCurrent
+                                            ? (isDark ? AppTheme.emerald : AppTheme.emeraldDark)
+                                            : AppTheme.titleColor(context),
                                       ),
                                     ),
                                     Text(
                                       'المستوى ${r['level']} · ${r['streak']} أيام متتالية 🔥',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                       style: const TextStyle(
                                         fontSize: 11,
                                         color: AppTheme.textMuted,
@@ -294,17 +371,18 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                                   ],
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                 decoration: BoxDecoration(
-                                  color: AppTheme.emerald.withOpacity(0.1),
+                                  color: AppTheme.emerald.withValues(alpha: 0.12),
                                   borderRadius: BorderRadius.circular(10),
                                 ),
                                 child: Text(
                                   '${r['xp']} XP',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontWeight: FontWeight.w900,
-                                    color: AppTheme.emeraldDark,
+                                    color: isDark ? AppTheme.emerald : AppTheme.emeraldDark,
                                     fontSize: 12,
                                   ),
                                 ),

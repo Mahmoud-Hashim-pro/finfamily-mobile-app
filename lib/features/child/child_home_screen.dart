@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../config/theme.dart';
-import '../../core/auth_state.dart';
-import '../../core/api_client.dart';
-import '../../core/error_handler.dart';
 import '../../config/api_config.dart';
-import 'missions_screen.dart';
-import 'goals_screen.dart';
+import '../../config/theme.dart';
+import '../../core/api_client.dart';
+import '../../core/auth_state.dart';
+import '../../core/error_handler.dart';
+import '../../core/notification_service.dart';
+import '../auth/auth_input_utils.dart';
+import '../shared/notifications_screen.dart';
 import 'child_coach_screen.dart';
+import 'goals_screen.dart';
 import 'leaderboard_screen.dart';
+import 'learn_screen.dart';
+import 'missions_screen.dart';
 
 class ChildHomeScreen extends StatefulWidget {
   const ChildHomeScreen({super.key, this.refreshSignal});
@@ -21,8 +25,10 @@ class ChildHomeScreen extends StatefulWidget {
 }
 
 class _ChildHomeScreenState extends State<ChildHomeScreen> {
+  bool _isLoading = true;
+  bool _hasLoadedOnce = false;
   double _balance = 0.0;
-  String _cardNumber = '5061 •••• •••• 1234';
+  String _cardNumber = '';
   int _activeMissionsCount = 0;
   String? _firstGoalName;
   String? _errorMessage;
@@ -46,14 +52,26 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
   }
 
   Future<void> _loadData({bool refreshUser = true}) async {
+    if (mounted && !_hasLoadedOnce) {
+      setState(() => _isLoading = true);
+    }
+
     // Refresh level/XP/streak (server-side apply_xp / touch_streak) alongside the wallet fetch
-    final Future<void> userRefresh = refreshUser
-        ? Provider.of<AuthState>(context, listen: false).refreshCurrentUser()
+    AuthState? auth;
+    try {
+      auth = Provider.of<AuthState>(context, listen: false);
+    } catch (_) {
+      auth = null;
+    }
+    final Future<void> userRefresh = (refreshUser && auth != null)
+        ? auth.refreshCurrentUser()
         : Future<void>.value();
 
     try {
-      final walletRes = await ApiClient().get('/wallet/me');
-      final wallet = walletRes.data;
+      final walletRes = await ApiClient().get(ApiConfig.walletMe);
+      final wallet = walletRes.data is Map
+          ? Map<String, dynamic>.from(walletRes.data as Map)
+          : <String, dynamic>{};
 
       // Optionally load the count of chores ready to do (status-filtered, so it is not capped by the
       // newest-50 page and does not count submitted items or redemption requests)
@@ -64,7 +82,9 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
           queryParameters: {'status': 'pending', 'limit': 100},
         );
         final mList = missionsRes.data as List? ?? [];
-        missionsCount = mList.where((m) => (m['kind'] ?? 'chore') == 'chore' && m['status'] == 'pending').length;
+        missionsCount = mList
+            .where((m) => (m['kind'] ?? 'chore') == 'chore' && m['status'] == 'pending')
+            .length;
       } catch (_) {}
 
       final goals = (wallet['savings_goals'] as List?) ?? [];
@@ -72,16 +92,19 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
       if (!mounted) return;
       setState(() {
         _balance = (wallet['balance'] as num?)?.toDouble() ?? 0.0;
-        _cardNumber = wallet['card_number'] ?? '5061 •••• •••• 1234';
+        _cardNumber = wallet['card_number']?.toString() ?? '';
         // Keep the previous count if only the missions request failed
         if (missionsCount != null) _activeMissionsCount = missionsCount;
         // Clear the name when the last goal was deleted
         _firstGoalName = goals.isNotEmpty ? goals.first['name']?.toString() : null;
+        _isLoading = false;
+        _hasLoadedOnce = true;
         _errorMessage = null;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        _isLoading = false;
         _errorMessage = ApiErrorHandler.getErrorMessage(e);
       });
     }
@@ -89,14 +112,114 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
     await userRefresh;
   }
 
+  Widget _buildBalanceLoadingCard() {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        gradient: const LinearGradient(
+          colors: [Color(0xFF00B894), Color(0xFF059669)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.emerald.withValues(alpha: 0.25),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'رصيد كارت ميزة المتاح',
+                style: TextStyle(color: Colors.white, fontSize: 13),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: AppTheme.gold,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text(
+                  'meeza',
+                  style: TextStyle(
+                    color: AppTheme.navyDark,
+                    fontWeight: FontWeight.w900,
+                    fontSize: 11,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              Container(
+                width: 140,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.24),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Container(
+            width: 190,
+            height: 14,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(6),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final auth = Provider.of<AuthState>(context);
-    final childName = auth.user?['full_name'] ?? 'بطل مالي';
-    final String avatar = (auth.user?['avatar'] ?? auth.user?['avatar_url'] ?? '👦').toString();
-    final int level = (auth.user?['level'] as num?)?.toInt() ?? 1;
-    final int xp = (auth.user?['xp'] as num?)?.toInt() ?? 0;
-    final int streak = (auth.user?['streak'] as num?)?.toInt() ?? 0;
+    AuthState? auth;
+    try {
+      auth = Provider.of<AuthState>(context);
+    } catch (_) {
+      auth = null;
+    }
+    NotificationService? notifService;
+    try {
+      notifService = Provider.of<NotificationService>(context);
+    } catch (_) {
+      notifService = null;
+    }
+    final int unreadCount = notifService?.unreadCount ?? 0;
+
+    final user = auth?.user;
+    final childName = (user?['full_name'] ?? 'بطل مالي').toString();
+    final String avatar = childAvatarOf(user);
+    final int level = (user?['level'] as num?)?.toInt() ?? 1;
+    final int xp = (user?['xp'] as num?)?.toInt() ?? 0;
+    final int streak = (user?['streak'] as num?)?.toInt() ?? 0;
+    final String greeting = DateTime.now().hour < 12
+        ? 'صباح الخير يا بطل! ☀️'
+        : 'مساء الخير يا بطل! 🌙';
+    final bool isDark = AppTheme.isDark(context);
 
     // Backend LEVEL_THRESHOLDS = [(1, 0), (2, 400), (3, 900), (4, 1600), (5, 2500), (6, 3600), (7, 5000), (8, 7000)]
     const thresholds = [0, 400, 900, 1600, 2500, 3600, 5000, 7000];
@@ -116,8 +239,10 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
     final int range = nextCeiling - currentFloor;
     final double xpProgress = range > 0 ? ((xp - currentFloor) / range).clamp(0.0, 1.0) : 1.0;
 
+    final bool hasReadyMissions = _activeMissionsCount > 0;
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadData,
@@ -128,7 +253,7 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Header: Avatar, Name & Streaks
+                // Header: Avatar, Greeting, Name, Streak & Notifications Bell
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -136,29 +261,29 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                       child: Row(
                         children: [
                           Container(
-                            width: 52,
-                            height: 52,
+                            width: 48,
+                            height: 48,
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              color: AppTheme.emerald.withOpacity(0.15),
+                              color: AppTheme.emerald.withValues(alpha: 0.15),
                               border: Border.all(color: AppTheme.emerald, width: 2),
                             ),
                             child: Center(
-                              child: Text(avatar, style: const TextStyle(fontSize: 28)),
+                              child: Text(avatar, style: const TextStyle(fontSize: 26)),
                             ),
                           ),
-                          const SizedBox(width: 12),
+                          const SizedBox(width: 10),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                const Text(
-                                  'صباح الخير يا بطل! 🚀',
+                                Text(
+                                  greeting,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
                                     fontSize: 12,
-                                    color: AppTheme.textSecondary,
+                                    color: AppTheme.subtitleColor(context),
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -166,10 +291,10 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                                   childName,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 18,
+                                  style: TextStyle(
+                                    fontSize: 17,
                                     fontWeight: FontWeight.w900,
-                                    color: AppTheme.navy,
+                                    color: AppTheme.titleColor(context),
                                   ),
                                 ),
                               ],
@@ -178,29 +303,89 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     // Streak badge
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                       decoration: BoxDecoration(
-                        color: Colors.amber.shade50,
-                        borderRadius: BorderRadius.circular(16),
+                        color: isDark
+                            ? AppTheme.gold.withValues(alpha: 0.16)
+                            : Colors.amber.shade50,
+                        borderRadius: BorderRadius.circular(14),
                         border: Border.all(color: AppTheme.gold),
                       ),
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          const Text('🔥', style: TextStyle(fontSize: 16)),
-                          const SizedBox(width: 4),
+                          const Text('🔥', style: TextStyle(fontSize: 14)),
+                          const SizedBox(width: 3),
                           Text(
-                            '$streak أيام متتالية',
+                            '$streak يوم',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11,
                               fontWeight: FontWeight.bold,
-                              color: Colors.amber.shade900,
+                              color: isDark ? AppTheme.gold : Colors.amber.shade900,
                             ),
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(width: 4),
+                    // Notifications Bell with Live Unread Badge
+                    Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Container(
+                          decoration: BoxDecoration(
+                            color: AppTheme.cardBg(context),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: AppTheme.borderColor(context)),
+                          ),
+                          child: IconButton(
+                            onPressed: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => const NotificationsScreen(),
+                                ),
+                              ).then((_) => _loadData());
+                            },
+                            icon: Icon(
+                              unreadCount > 0
+                                  ? Icons.notifications_active_rounded
+                                  : Icons.notifications_outlined,
+                              color: AppTheme.titleColor(context),
+                              size: 22,
+                            ),
+                            tooltip: 'مركز الإشعارات',
+                            constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                            padding: const EdgeInsets.all(8),
+                          ),
+                        ),
+                        if (unreadCount > 0)
+                          Positioned(
+                            top: -2,
+                            right: -2,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+                              decoration: const BoxDecoration(
+                                color: AppTheme.coral,
+                                shape: BoxShape.circle,
+                              ),
+                              child: Center(
+                                child: Text(
+                                  unreadCount > 9 ? '9+' : '$unreadCount',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
                     ),
                   ],
                 ),
@@ -212,9 +397,9 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                     margin: const EdgeInsets.only(bottom: 16),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.coral.withOpacity(0.1),
+                      color: AppTheme.coral.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.coral.withOpacity(0.3)),
+                      border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
@@ -223,13 +408,20 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: const TextStyle(color: AppTheme.coral, fontSize: 12, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                              color: AppTheme.coral,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                         TextButton.icon(
                           onPressed: _loadData,
                           icon: const Icon(Icons.refresh, size: 16, color: AppTheme.coral),
-                          label: const Text('إعادة المحاولة', style: TextStyle(color: AppTheme.coral, fontWeight: FontWeight.bold)),
+                          label: const Text(
+                            'إعادة المحاولة',
+                            style: TextStyle(color: AppTheme.coral, fontWeight: FontWeight.bold),
+                          ),
                         ),
                       ],
                     ),
@@ -245,7 +437,7 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                     borderRadius: BorderRadius.circular(20),
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.navy.withOpacity(0.2),
+                        color: AppTheme.navy.withValues(alpha: 0.2),
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
@@ -256,20 +448,27 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
-                            children: [
-                              const Text('⭐', style: TextStyle(fontSize: 18)),
-                              const SizedBox(width: 6),
-                              Text(
-                                'المستوى $level · بطل التوفير',
-                                style: const TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.bold,
-                                  fontSize: 14,
+                          Expanded(
+                            child: Row(
+                              children: [
+                                const Text('⭐', style: TextStyle(fontSize: 18)),
+                                const SizedBox(width: 6),
+                                Flexible(
+                                  child: Text(
+                                    'المستوى $level · بطل التوفير',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
+                          const SizedBox(width: 8),
                           Text(
                             '$xp / $nextCeiling XP',
                             style: const TextStyle(
@@ -296,88 +495,103 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                // Quick Balance & Card Preview
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(22),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF00B894), Color(0xFF059669)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.emerald.withOpacity(0.35),
-                        blurRadius: 18,
-                        offset: const Offset(0, 8),
+                // Quick Balance & Card Preview (loading shimmer on initial fetch)
+                if (_isLoading && !_hasLoadedOnce)
+                  _buildBalanceLoadingCard()
+                else
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(22),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(24),
+                      gradient: const LinearGradient(
+                        colors: [Color(0xFF00B894), Color(0xFF059669)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
                       ),
-                    ],
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'رصيد كارت ميزة المتاح',
-                            style: TextStyle(color: Colors.white, fontSize: 13),
-                          ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: AppTheme.gold,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text(
-                              'meeza',
-                              style: TextStyle(
-                                color: AppTheme.navyDark,
-                                fontWeight: FontWeight.w900,
-                                fontSize: 11,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.emerald.withValues(alpha: 0.35),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Flexible(
+                              child: Text(
+                                'رصيد كارت ميزة المتاح',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: Colors.white, fontSize: 13),
                               ),
                             ),
+                            const SizedBox(width: 8),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: AppTheme.gold,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: const Text(
+                                'meeza',
+                                style: TextStyle(
+                                  color: AppTheme.navyDark,
+                                  fontWeight: FontWeight.w900,
+                                  fontSize: 11,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Row(
+                            children: [
+                              Text(
+                                _balance.toStringAsFixed(2),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 34,
+                                  fontWeight: FontWeight.w900,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              const Text(
+                                'ج.م',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Row(
-                        children: [
-                          Text(
-                            _balance.toStringAsFixed(2),
+                        ),
+                        const SizedBox(height: 14),
+                        Directionality(
+                          textDirection: TextDirection.ltr,
+                          child: Text(
+                            _cardNumber.isNotEmpty ? _cardNumber : '•••• •••• •••• ••••',
                             style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 34,
-                              fontWeight: FontWeight.w900,
+                              color: Colors.white70,
+                              fontSize: 14,
+                              letterSpacing: 2,
                               fontFamily: 'monospace',
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            'ج.م',
-                            style: TextStyle(
-                              color: Colors.white70,
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 14),
-                      Text(
-                        _cardNumber,
-                        style: const TextStyle(
-                          color: Colors.white70,
-                          fontSize: 14,
-                          letterSpacing: 2,
-                          fontFamily: 'monospace',
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
                 const SizedBox(height: 24),
 
                 // Quick Actions Grid
@@ -444,59 +658,95 @@ class _ChildHomeScreenState extends State<ChildHomeScreen> {
                 ),
                 const SizedBox(height: 24),
 
-                // Daily Challenge
-                Container(
-                  padding: const EdgeInsets.all(18),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: AppTheme.gold.withOpacity(0.5)),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.gold.withOpacity(0.08),
-                        blurRadius: 12,
-                        offset: const Offset(0, 4),
+                // Real Dynamic Actionable Challenge Card
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    if (hasReadyMissions) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const MissionsScreen()),
+                      ).then((_) => _loadData());
+                    } else {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(builder: (_) => const LearnScreen()),
+                      ).then((_) => _loadData());
+                    }
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.all(18),
+                    decoration: BoxDecoration(
+                      color: AppTheme.cardBg(context),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: hasReadyMissions
+                            ? AppTheme.emerald.withValues(alpha: 0.5)
+                            : AppTheme.gold.withValues(alpha: 0.6),
                       ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 50,
-                        height: 50,
-                        decoration: BoxDecoration(
-                          color: AppTheme.gold.withOpacity(0.15),
-                          borderRadius: BorderRadius.circular(16),
+                      boxShadow: [
+                        BoxShadow(
+                          color: (hasReadyMissions ? AppTheme.emerald : AppTheme.gold)
+                              .withValues(alpha: 0.08),
+                          blurRadius: 12,
+                          offset: const Offset(0, 4),
                         ),
-                        child: const Center(
-                          child: Text('⚡', style: TextStyle(fontSize: 26)),
-                        ),
-                      ),
-                      const SizedBox(width: 14),
-                      const Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'تحدي اليوم: وفّر 10 جنيه',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                                color: AppTheme.navy,
-                              ),
+                      ],
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 50,
+                          height: 50,
+                          decoration: BoxDecoration(
+                            color: (hasReadyMissions ? AppTheme.emerald : AppTheme.gold)
+                                .withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Center(
+                            child: Text(
+                              hasReadyMissions ? '🎯' : '🌟',
+                              style: const TextStyle(fontSize: 26),
                             ),
-                            SizedBox(height: 2),
-                            Text(
-                              'وفّر ثمن سناك واحد وحطه في هدفك لتحصل على 50 XP!',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: AppTheme.textSecondary,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                hasReadyMissions
+                                    ? 'تحدي اليوم: أنجز مهمتك الآن!'
+                                    : 'تحدي اليوم المثالي ⚡',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 15,
+                                  color: AppTheme.titleColor(context),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                hasReadyMissions
+                                    ? 'عندك $_activeMissionsCount مهام جاهزة — أنجز مهمة واكسب فلوسك!'
+                                    : 'العب تحديات اليوم في تعلم والعب واكسب بونص اليوم المثالي (100 XP + 50 ج.م)!',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.subtitleColor(context),
+                                  height: 1.35,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: hasReadyMissions ? AppTheme.emerald : AppTheme.gold,
+                          size: 26,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 const SizedBox(height: 20),
@@ -526,18 +776,19 @@ class _QuickAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
     return Expanded(
       child: GestureDetector(
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white,
+            color: AppTheme.cardBg(context),
             borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: AppTheme.cardBorder),
+            border: Border.all(color: AppTheme.borderColor(context)),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.03),
+                color: Colors.black.withValues(alpha: isDark ? 0.16 : 0.03),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -549,7 +800,7 @@ class _QuickAction extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.12),
+                  color: color.withValues(alpha: isDark ? 0.2 : 0.12),
                   shape: BoxShape.circle,
                 ),
                 child: Text(emoji, style: const TextStyle(fontSize: 22)),
@@ -557,18 +808,22 @@ class _QuickAction extends StatelessWidget {
               const SizedBox(height: 12),
               Text(
                 title,
-                style: const TextStyle(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
                   fontWeight: FontWeight.w800,
                   fontSize: 14,
-                  color: AppTheme.navy,
+                  color: AppTheme.titleColor(context),
                 ),
               ),
               const SizedBox(height: 2),
               Text(
                 subtitle,
-                style: const TextStyle(
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
                   fontSize: 11,
-                  color: AppTheme.textSecondary,
+                  color: AppTheme.subtitleColor(context),
                   fontWeight: FontWeight.w500,
                 ),
               ),

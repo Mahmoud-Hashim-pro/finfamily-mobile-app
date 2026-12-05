@@ -8,6 +8,7 @@ import '../../core/auth_state.dart';
 import '../../core/error_handler.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
+import '../auth/auth_input_utils.dart';
 
 /// Normalizes a child PIN typed by the parent (Arabic-Indic / Persian digits → ASCII).
 /// Returns the 6 ASCII digits, or null when the input is not a 6-digit PIN.
@@ -65,8 +66,8 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
 
       if (!mounted) return;
       setState(() {
-        _familyCode = codeRes.data['family_code'] ?? '---';
-        _familyName = codeRes.data['family_name'] ?? '';
+        _familyCode = codeRes.data['family_code']?.toString() ?? '---';
+        _familyName = codeRes.data['family_name']?.toString() ?? '';
         _children = childrenRes.data['children'] ?? [];
         _isLoading = false;
       });
@@ -79,181 +80,26 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     }
   }
 
-  void _showAddChildDialog() {
-    final nameController = TextEditingController();
-    final pinController = TextEditingController();
-    String selectedAvatar = '👦';
-    bool isSubmitting = false;
-    String? dialogError;
-
-    showModalBottomSheet(
+  Future<void> _showAddChildDialog() async {
+    final createdName = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      // Drag-to-dismiss pops the sheet directly (PopScope cannot block it); back and barrier taps
-      // are blocked by the PopScope below only while the request is in flight
       enableDrag: false,
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.cardBg(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setModalState) => PopScope(
-          canPop: !isSubmitting,
-          child: Padding(
-            padding: EdgeInsets.only(
-              left: 24,
-              right: 24,
-              top: 24,
-              bottom: MediaQuery.of(ctx).viewInsets.bottom + 24,
-            ),
-            // Scrolls on small phones when the keyboard is open, so the create button stays reachable
-            child: SingleChildScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Text(
-                    'إضافة بطل مالي جديد 🧒',
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.navy,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'سيتم إنشاء حساب للطفل وتوليد كارت ميزة افتراضي له فوراً',
-                    style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                  ),
-                  const SizedBox(height: 16),
-                  if (dialogError != null)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: AppTheme.coral.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                        dialogError!,
-                        style: const TextStyle(color: AppTheme.coral, fontSize: 12),
-                      ),
-                    ),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: ['👦', '👧', '🦁', '🚀', '⭐'].map((emoji) {
-                      final isSelected = selectedAvatar == emoji;
-                      return GestureDetector(
-                        onTap: () => setModalState(() => selectedAvatar = emoji),
-                        child: Container(
-                          margin: const EdgeInsets.symmetric(horizontal: 6),
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? AppTheme.emerald.withOpacity(0.2)
-                                : Colors.grey.shade100,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: isSelected
-                                  ? AppTheme.emerald
-                                  : Colors.transparent,
-                              width: 2,
-                            ),
-                          ),
-                          child: Text(emoji, style: const TextStyle(fontSize: 26)),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 16),
-                  CustomTextField(
-                    controller: nameController,
-                    label: 'اسم الطفل بالكامل',
-                    hint: 'مثلاً: عمر أحمد',
-                  ),
-                  const SizedBox(height: 12),
-                  CustomTextField(
-                    controller: pinController,
-                    label: 'رمز PIN الخاص به (6 أرقام)',
-                    hint: '123456',
-                    keyboardType: TextInputType.number,
-                    obscureText: true,
-                  ),
-                  const SizedBox(height: 24),
-                  CustomButton(
-                    text: 'إنشاء حساب الطفل والكارت',
-                    backgroundColor: AppTheme.emerald,
-                    isLoading: isSubmitting,
-                    onPressed: () async {
-                      final name = nameController.text.trim();
-                      // Arabic-Indic digits are accepted and sent as ASCII (C6)
-                      final pin = normalizeChildPin(pinController.text);
+      builder: (_) => const _AddChildBottomSheet(),
+    );
 
-                      if (name.isEmpty) {
-                        setModalState(() => dialogError = 'يرجى إدخال اسم الطفل');
-                        return;
-                      }
-                      if (pin == null) {
-                        setModalState(() =>
-                            dialogError = 'رمز الـ PIN يجب أن يتكون من 6 أرقام');
-                        return;
-                      }
-
-                      setModalState(() {
-                        isSubmitting = true;
-                        dialogError = null;
-                      });
-
-                      try {
-                        await ApiClient().post(
-                          ApiConfig.createChild,
-                          data: {
-                            'full_name': name,
-                            'pin': pin,
-                            'avatar': selectedAvatar,
-                          },
-                        );
-
-                        // The child now exists: feedback and refresh come from this screen's State,
-                        // even if the sheet is no longer on screen
-                        if (ctx.mounted) Navigator.pop(ctx);
-
-                        if (!mounted) return;
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content:
-                                Text('تم تسجيل $name وتوليد كارت ميزة بنجاح! 💳'),
-                            backgroundColor: AppTheme.emerald,
-                          ),
-                        );
-
-                        _loadData();
-                      } catch (e) {
-                        if (ctx.mounted) {
-                          setModalState(() {
-                            isSubmitting = false;
-                            dialogError = ApiErrorHandler.getErrorMessage(e);
-                          });
-                        } else if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            SnackBar(
-                              content: Text(ApiErrorHandler.getErrorMessage(e)),
-                              backgroundColor: AppTheme.coral,
-                            ),
-                          );
-                          _loadData(); // a timeout may still have created the child server-side
-                        }
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+    if (!mounted || createdName == null || createdName.isEmpty) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تم تسجيل $createdName وتوليد كارت ميزة بنجاح! 💳'),
+        backgroundColor: AppTheme.emerald,
       ),
     );
+    _loadData();
   }
 
   Future<void> _confirmRotateFamilyCode() async {
@@ -280,7 +126,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     if (confirmed != true || !mounted) return;
 
     try {
-      final res = await ApiClient().post('/auth/family/code/rotate');
+      final res = await ApiClient().post(ApiConfig.familyCodeRotate);
       final newCode = res.data['family_code']?.toString() ?? '';
       if (!mounted) return;
       setState(() => _familyCode = newCode);
@@ -301,103 +147,37 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     }
   }
 
-  void _showResetPinDialog(Map child) {
-    final pinController = TextEditingController();
-    bool isSubmitting = false;
-    String? dialogError;
+  Future<void> _showResetPinDialog(Map child) async {
     final childId = (child['id'] ?? '').toString();
-    final childName = child['full_name'] ?? child['name'] ?? 'الطفل';
+    final childName = (child['full_name'] ?? child['name'] ?? 'الطفل').toString();
 
-    showDialog(
+    final saved = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: Text('إعادة تعيين PIN لـ $childName 🔒', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('أدخل رمز PIN جديد مكوّن من 6 أرقام للطفل:', style: TextStyle(fontSize: 12)),
-              const SizedBox(height: 12),
-              if (dialogError != null)
-                Text(dialogError!, style: const TextStyle(color: AppTheme.coral, fontSize: 12)),
-              TextField(
-                controller: pinController,
-                keyboardType: TextInputType.number,
-                maxLength: 6,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'رمز PIN الجديد',
-                  prefixIcon: Icon(Icons.pin, color: AppTheme.navy),
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            ElevatedButton(
-              onPressed: isSubmitting
-                  ? null
-                  : () async {
-                      final rawPin = pinController.text.trim();
-                      final pin = normalizeChildPin(rawPin);
-                      if (pin == null) {
-                        setDialogState(() => dialogError = 'يجب أن يتكون رمز PIN من 6 أرقام');
-                        return;
-                      }
+      barrierDismissible: false,
+      builder: (_) => _ResetPinDialog(childId: childId, childName: childName),
+    );
 
-                      setDialogState(() {
-                        isSubmitting = true;
-                        dialogError = null;
-                      });
-
-                      try {
-                        await ApiClient().post(
-                          '/auth/parent/children/$childId/reset-pin',
-                          data: {'new_pin': pin},
-                        );
-
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (!mounted) return;
-
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('تم إعادة تعيين رمز PIN لـ $childName بنجاح! 🔒'),
-                            backgroundColor: AppTheme.emerald,
-                          ),
-                        );
-                      } catch (e) {
-                        if (ctx.mounted) {
-                          setDialogState(() {
-                            isSubmitting = false;
-                            dialogError = ApiErrorHandler.getErrorMessage(e);
-                          });
-                        }
-                      }
-                    },
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.emerald),
-              child: isSubmitting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('حفظ الرمز الجديد'),
-            ),
-          ],
-        ),
+    if (!mounted || saved != true) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('تم إعادة تعيين رمز PIN لـ $childName بنجاح! 🔒'),
+        backgroundColor: AppTheme.emerald,
       ),
     );
   }
 
   Future<void> _showDeleteChildDialog(Map child) async {
     final childId = (child['id'] ?? '').toString();
-    final childName = child['full_name'] ?? child['name'] ?? 'الطفل';
+    final childName = (child['full_name'] ?? child['name'] ?? 'الطفل').toString();
 
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: Text('حذف حساب $childName ⚠️', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.coral)),
+        title: Text(
+          'حذف حساب $childName ⚠️',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16, color: AppTheme.coral),
+        ),
         content: Text(
           'هل أنت متأكد تماماً من حذف حساب $childName؟ سيتم حذف جميع بيانات الطفل ومحفظته وبطاقته وسجلاته نهائياً ولا يمكن استرجاعها.',
           style: const TextStyle(fontSize: 13),
@@ -416,7 +196,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     if (confirmed != true || !mounted) return;
 
     try {
-      await ApiClient().delete('/auth/parent/children/$childId');
+      await ApiClient().delete(ApiConfig.childDelete(childId));
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -436,19 +216,40 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
     }
   }
 
+  void _copyFamilyCode() {
+    final code = _familyCode.trim();
+    if (code.isEmpty || code == '---') {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('لم يتم تحميل كود العائلة بعد'),
+          backgroundColor: AppTheme.coral,
+        ),
+      );
+      return;
+    }
+    Clipboard.setData(ClipboardData(text: code));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('تم نسخ كود العائلة إلى الحافظة! 📋'),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthState>(context);
+    final isDark = AppTheme.isDark(context);
+    final hasValidCode = _familyCode.trim().isNotEmpty && _familyCode.trim() != '---';
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('أفراد العائلة والكود'),
       ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadData,
-          color: AppTheme.navy,
+          color: isDark ? AppTheme.emerald : AppTheme.navy,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -460,10 +261,9 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                     margin: const EdgeInsets.only(bottom: 16),
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppTheme.coral.withOpacity(0.1),
+                      color: AppTheme.coral.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: AppTheme.coral.withOpacity(0.3)),
+                      border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
@@ -472,8 +272,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                         Expanded(
                           child: Text(
                             _errorMessage!,
-                            style: const TextStyle(
-                                color: AppTheme.coral, fontSize: 13),
+                            style: const TextStyle(color: AppTheme.coral, fontSize: 13),
                           ),
                         ),
                         TextButton(
@@ -494,7 +293,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                     borderRadius: BorderRadius.circular(22),
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.navy.withOpacity(0.25),
+                        color: AppTheme.navy.withValues(alpha: 0.25),
                         blurRadius: 14,
                         offset: const Offset(0, 6),
                       ),
@@ -506,36 +305,36 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                         _familyName.isNotEmpty
                             ? 'كود عائلة $_familyName'
                             : 'كود العائلة الخاص بكم (Family Code)',
-                        style: const TextStyle(
-                            color: Colors.white70, fontSize: 13),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white70, fontSize: 13),
                       ),
                       const SizedBox(height: 10),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            _familyCode,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 32,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: 4,
-                              fontFamily: 'monospace',
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                _familyCode,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 32,
+                                  fontWeight: FontWeight.w900,
+                                  letterSpacing: 4,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
                             ),
                           ),
-                          const SizedBox(width: 14),
+                          const SizedBox(width: 10),
                           IconButton(
-                            onPressed: () {
-                              Clipboard.setData(
-                                  ClipboardData(text: _familyCode));
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                      'تم نسخ كود العائلة إلى الحافظة! 📋'),
-                                ),
-                              );
-                            },
-                            icon: const Icon(Icons.copy, color: AppTheme.gold),
+                            onPressed: hasValidCode ? _copyFamilyCode : null,
+                            tooltip: 'نسخ كود العائلة',
+                            icon: Icon(
+                              Icons.copy,
+                              color: hasValidCode ? AppTheme.gold : Colors.white24,
+                            ),
                           ),
                           IconButton(
                             tooltip: 'تغيير كود العائلة',
@@ -558,12 +357,16 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'أعضاء العائلة المسجلين:',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.navy,
+                    Expanded(
+                      child: Text(
+                        'أعضاء العائلة المسجلين:',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.titleColor(context),
+                        ),
                       ),
                     ),
                     TextButton.icon(
@@ -580,16 +383,21 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                   margin: const EdgeInsets.only(bottom: 12),
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: AppTheme.cardBg(context),
                     borderRadius: BorderRadius.circular(18),
-                    border: Border.all(color: AppTheme.cardBorder),
+                    border: Border.all(color: AppTheme.borderColor(context)),
                   ),
                   child: Row(
                     children: [
                       CircleAvatar(
                         radius: 24,
-                        backgroundColor: AppTheme.navy.withOpacity(0.1),
-                        child: const Text('👨', style: TextStyle(fontSize: 26)),
+                        backgroundColor: (isDark ? AppTheme.emerald : AppTheme.navy)
+                            .withValues(alpha: 0.14),
+                        child: Icon(
+                          Icons.person_rounded,
+                          color: isDark ? AppTheme.emerald : AppTheme.navy,
+                          size: 26,
+                        ),
                       ),
                       const SizedBox(width: 14),
                       Expanded(
@@ -598,17 +406,20 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                           children: [
                             Text(
                               auth.user?['full_name'] ?? 'ولي الأمر',
-                              style: const TextStyle(
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
+                                color: AppTheme.titleColor(context),
                               ),
                             ),
                             const SizedBox(height: 2),
-                            const Text(
+                            Text(
                               'ولي الأمر (المسؤول)',
                               style: TextStyle(
                                 fontSize: 12,
-                                color: AppTheme.textSecondary,
+                                color: AppTheme.subtitleColor(context),
                               ),
                             ),
                           ],
@@ -630,27 +441,28 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppTheme.cardBg(context),
                       borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: AppTheme.cardBorder),
+                      border: Border.all(color: AppTheme.borderColor(context)),
                     ),
                     child: Column(
                       children: [
                         const Text('🧒', style: TextStyle(fontSize: 36)),
                         const SizedBox(height: 8),
-                        const Text(
+                        Text(
                           'لا يوجد أطفال مسجلون في هذه العائلة بعد',
+                          textAlign: TextAlign.center,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 14,
-                            color: AppTheme.navy,
+                            color: AppTheme.titleColor(context),
                           ),
                         ),
                         const SizedBox(height: 4),
-                        const Text(
+                        Text(
                           'اضغط على زر "إضافة طفل" بالأعلى لإنشاء أول حساب',
-                          style: TextStyle(
-                              fontSize: 12, color: AppTheme.textMuted),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
                         ),
                       ],
                     ),
@@ -665,22 +477,21 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                       final c = _children[index];
                       // The real (masked) card number from the child's wallet — never derived from the id
                       final cardNumber = c['card_number']?.toString() ?? '';
+                      final avatar = childAvatarOf(c is Map ? c : null);
 
                       return Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.cardBg(context),
                           borderRadius: BorderRadius.circular(18),
-                          border: Border.all(color: AppTheme.cardBorder),
+                          border: Border.all(color: AppTheme.borderColor(context)),
                         ),
                         child: Row(
                           children: [
                             CircleAvatar(
                               radius: 24,
-                              backgroundColor:
-                                  AppTheme.emerald.withOpacity(0.12),
-                              child: Text((c['avatar'] ?? c['avatar_url'] ?? '👦').toString(),
-                                  style: const TextStyle(fontSize: 26)),
+                              backgroundColor: AppTheme.emerald.withValues(alpha: 0.14),
+                              child: Text(avatar, style: const TextStyle(fontSize: 26)),
                             ),
                             const SizedBox(width: 14),
                             Expanded(
@@ -688,18 +499,21 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(
-                                    c['full_name'] ?? 'بطل مالي',
-                                    style: const TextStyle(
+                                    (c['full_name'] ?? 'بطل مالي').toString(),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
                                       fontWeight: FontWeight.bold,
                                       fontSize: 15,
+                                      color: AppTheme.titleColor(context),
                                     ),
                                   ),
                                   const SizedBox(height: 2),
-                                  const Text(
+                                  Text(
                                     'بطل مالي',
                                     style: TextStyle(
                                       fontSize: 12,
-                                      color: AppTheme.textSecondary,
+                                      color: AppTheme.subtitleColor(context),
                                     ),
                                   ),
                                   if (cardNumber.isNotEmpty) ...[
@@ -717,7 +531,7 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                               ),
                             ),
                             PopupMenuButton<String>(
-                              icon: const Icon(Icons.more_vert, color: AppTheme.navy),
+                              icon: Icon(Icons.more_vert, color: AppTheme.titleColor(context)),
                               onSelected: (val) {
                                 if (val == 'reset_pin') {
                                   _showResetPinDialog(c);
@@ -726,13 +540,13 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
                                 }
                               },
                               itemBuilder: (ctx) => [
-                                const PopupMenuItem(
+                                PopupMenuItem(
                                   value: 'reset_pin',
                                   child: Row(
                                     children: [
-                                      Icon(Icons.lock_reset, size: 18, color: AppTheme.navy),
-                                      SizedBox(width: 8),
-                                      Text('إعادة تعيين PIN'),
+                                      Icon(Icons.lock_reset, size: 18, color: AppTheme.titleColor(ctx)),
+                                      const SizedBox(width: 8),
+                                      const Text('إعادة تعيين PIN'),
                                     ],
                                   ),
                                 ),
@@ -757,6 +571,304 @@ class _FamilyMembersScreenState extends State<FamilyMembersScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AddChildBottomSheet extends StatefulWidget {
+  const _AddChildBottomSheet();
+
+  @override
+  State<_AddChildBottomSheet> createState() => _AddChildBottomSheetState();
+}
+
+class _AddChildBottomSheetState extends State<_AddChildBottomSheet> {
+  final _nameController = TextEditingController();
+  final _pinController = TextEditingController();
+  String _selectedAvatar = '👦';
+  bool _obscurePin = true;
+  bool _isSubmitting = false;
+  String? _dialogError;
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _pinController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _nameController.text.trim();
+    // Arabic-Indic digits are accepted and sent as ASCII (C6)
+    final pin = normalizeChildPin(_pinController.text);
+
+    if (name.isEmpty) {
+      setState(() => _dialogError = 'يرجى إدخال اسم الطفل');
+      return;
+    }
+    if (pin == null) {
+      setState(() => _dialogError = 'رمز الـ PIN يجب أن يتكون من 6 أرقام');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _dialogError = null;
+    });
+
+    try {
+      await ApiClient().post(
+        ApiConfig.createChild,
+        data: {
+          'full_name': name,
+          'pin': pin,
+          'avatar': _selectedAvatar,
+        },
+      );
+      if (!mounted) return;
+      Navigator.pop(context, name);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _dialogError = ApiErrorHandler.getErrorMessage(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: Padding(
+        padding: EdgeInsets.only(
+          left: 24,
+          right: 24,
+          top: 24,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 24,
+        ),
+        child: SingleChildScrollView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'إضافة بطل مالي جديد 🧒',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.titleColor(context),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, size: 20),
+                    onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                'سيتم إنشاء حساب للطفل وتوليد كارت ميزة افتراضي له فوراً',
+                style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
+              ),
+              const SizedBox(height: 16),
+              if (_dialogError != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.coral.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    _dialogError!,
+                    style: const TextStyle(color: AppTheme.coral, fontSize: 12),
+                  ),
+                ),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 10,
+                runSpacing: 8,
+                children: ['👦', '👧', '🦁', '🚀', '⭐'].map((emoji) {
+                  final isSelected = _selectedAvatar == emoji;
+                  return GestureDetector(
+                    onTap: () => setState(() => _selectedAvatar = emoji),
+                    child: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppTheme.emerald.withValues(alpha: 0.2)
+                            : AppTheme.scaffoldBg(context),
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: isSelected ? AppTheme.emerald : AppTheme.borderColor(context),
+                          width: 2,
+                        ),
+                      ),
+                      child: Text(emoji, style: const TextStyle(fontSize: 26)),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              CustomTextField(
+                controller: _nameController,
+                label: 'اسم الطفل بالكامل',
+                hint: 'مثلاً: عمر أحمد',
+              ),
+              const SizedBox(height: 12),
+              CustomTextField(
+                controller: _pinController,
+                label: 'رمز PIN الخاص به (6 أرقام)',
+                hint: '123456',
+                keyboardType: TextInputType.number,
+                obscureText: _obscurePin,
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscurePin ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                    size: 18,
+                  ),
+                  onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                ),
+              ),
+              const SizedBox(height: 24),
+              CustomButton(
+                text: 'إنشاء حساب الطفل والكارت',
+                backgroundColor: AppTheme.emerald,
+                isLoading: _isSubmitting,
+                onPressed: _submit,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ResetPinDialog extends StatefulWidget {
+  final String childId;
+  final String childName;
+
+  const _ResetPinDialog({
+    required this.childId,
+    required this.childName,
+  });
+
+  @override
+  State<_ResetPinDialog> createState() => _ResetPinDialogState();
+}
+
+class _ResetPinDialogState extends State<_ResetPinDialog> {
+  final _pinController = TextEditingController();
+  bool _obscurePin = true;
+  bool _isSubmitting = false;
+  String? _dialogError;
+
+  @override
+  void dispose() {
+    _pinController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pin = normalizeChildPin(_pinController.text);
+    if (pin == null) {
+      setState(() => _dialogError = 'يجب أن يتكون رمز PIN من 6 أرقام');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _dialogError = null;
+    });
+
+    try {
+      await ApiClient().post(
+        ApiConfig.childResetPin(widget.childId),
+        data: {'new_pin': pin},
+      );
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _dialogError = ApiErrorHandler.getErrorMessage(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(
+          'إعادة تعيين PIN لـ ${widget.childName} 🔒',
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'أدخل رمز PIN جديد مكوّن من 6 أرقام للطفل:',
+                style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
+              ),
+              const SizedBox(height: 12),
+              if (_dialogError != null) ...[
+                Text(_dialogError!, style: const TextStyle(color: AppTheme.coral, fontSize: 12)),
+                const SizedBox(height: 8),
+              ],
+              TextField(
+                controller: _pinController,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                obscureText: _obscurePin,
+                decoration: InputDecoration(
+                  labelText: 'رمز PIN الجديد',
+                  prefixIcon: const Icon(Icons.pin, color: AppTheme.navy),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscurePin ? Icons.visibility_off_outlined : Icons.visibility_outlined,
+                      size: 18,
+                    ),
+                    onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                  ),
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _isSubmitting ? null : () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: _isSubmitting ? null : _submit,
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.emerald),
+            child: _isSubmitting
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text('حفظ الرمز الجديد'),
+          ),
+        ],
       ),
     );
   }

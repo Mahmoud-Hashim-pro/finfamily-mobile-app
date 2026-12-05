@@ -22,6 +22,7 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
   final _pinController = TextEditingController();
 
   bool _isLookingUp = false;
+  bool _obscurePin = true;
   List<dynamic>? _children;
   Map<String, dynamic>? _selectedChild;
   String? _error;
@@ -75,13 +76,15 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
 
   Future<void> _handleChildLogin() async {
     if (_selectedChild == null) return;
-    // Arabic-Indic digits (٠-٩) are mapped to ASCII before validating and sending the PIN
+    // Arabic-Indic digits (٠-٩) are mapped to ASCII before validating and sending the PIN.
+    // Accepts 4–6 digits to support legacy 4-digit children alongside new 6-digit PINs.
     final pin = normalizeNumericCode(_pinController.text);
-    if (!isSixDigitCode(pin)) {
-      setState(() => _error = 'رمز PIN يجب أن يتكون من 6 أرقام');
+    if (!RegExp(r'^[0-9]{4,6}$').hasMatch(pin)) {
+      setState(() => _error = 'رمز PIN يجب أن يتكون من 4 إلى 6 أرقام');
       return;
     }
 
+    setState(() => _error = null);
     final auth = Provider.of<AuthState>(context, listen: false);
     final success = await auth.loginChild(
       normalizeArabicDigits(_familyCodeController.text.trim()),
@@ -107,7 +110,7 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
     final auth = Provider.of<AuthState>(context);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('دخول الأبطال الماليين 🚀'),
       ),
@@ -128,7 +131,7 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: AppTheme.emerald.withOpacity(0.35),
+                        color: AppTheme.emerald.withValues(alpha: 0.35),
                         blurRadius: 18,
                         offset: const Offset(0, 6),
                       ),
@@ -140,20 +143,20 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
                 ),
               ),
               const SizedBox(height: 20),
-              const Text(
+              Text(
                 'مرحباً يا بطل! 💳',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
-                  color: AppTheme.navy,
+                  color: AppTheme.titleColor(context),
                 ),
               ),
               const SizedBox(height: 6),
-              const Text(
+              Text(
                 'أدخل كود العائلة اللي بابا أو ماما عطاهولك',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+                style: TextStyle(fontSize: 14, color: AppTheme.subtitleColor(context)),
               ),
               const SizedBox(height: 28),
 
@@ -161,9 +164,9 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: AppTheme.coral.withOpacity(0.1),
+                    color: AppTheme.coral.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: AppTheme.coral.withOpacity(0.3)),
+                    border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
                   ),
                   child: Text(
                     _error!,
@@ -199,13 +202,25 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'اختر حسابك:',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                    Expanded(
+                      child: Text(
+                        'اختر حسابك:',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.titleColor(context),
+                        ),
+                      ),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => _children = null),
+                      onPressed: () {
+                        _pinController.clear();
+                        setState(() {
+                          _children = null;
+                          _selectedChild = null;
+                          _error = null;
+                        });
+                      },
                       child: const Text('تغيير الكود'),
                     ),
                   ],
@@ -224,19 +239,25 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
                   itemBuilder: (context, index) {
                     final c = _children![index];
                     return GestureDetector(
-                      onTap: () => setState(() => _selectedChild = c),
+                      onTap: () {
+                        _pinController.clear();
+                        setState(() {
+                          _selectedChild = Map<String, dynamic>.from(c as Map);
+                          _error = null;
+                        });
+                      },
                       child: Container(
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.cardBg(context),
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                            color: AppTheme.emerald.withOpacity(0.5),
+                            color: AppTheme.emerald.withValues(alpha: 0.5),
                             width: 1.5,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: AppTheme.emerald.withOpacity(0.08),
+                              color: AppTheme.emerald.withValues(alpha: 0.08),
                               blurRadius: 10,
                               offset: const Offset(0, 4),
                             ),
@@ -255,9 +276,10 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
                               c['full_name'] ?? 'بطل مالي',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontWeight: FontWeight.bold,
                                 fontSize: 15,
+                                color: AppTheme.titleColor(context),
                               ),
                             ),
                           ],
@@ -271,36 +293,82 @@ class _ChildLoginScreenState extends State<ChildLoginScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          childAvatarOf(_selectedChild),
-                          style: const TextStyle(fontSize: 28),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          _selectedChild!['full_name'] ?? '',
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Row(
+                        children: [
+                          Text(
+                            childAvatarOf(_selectedChild),
+                            style: const TextStyle(fontSize: 28),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              (_selectedChild!['full_name'] ?? '').toString(),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.titleColor(context),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                     TextButton(
-                      onPressed: () => setState(() => _selectedChild = null),
+                      onPressed: () {
+                        _pinController.clear();
+                        setState(() {
+                          _selectedChild = null;
+                          _error = null;
+                        });
+                      },
                       child: const Text('تغيير البطل'),
                     ),
                   ],
                 ),
                 const SizedBox(height: 20),
-                CustomTextField(
-                  controller: _pinController,
-                  label: 'رمز الـ PIN السري الخاص بك (6 أرقام)',
-                  hint: '••••••',
-                  keyboardType: TextInputType.number,
-                  obscureText: true,
-                  prefixIcon: Icons.lock_clock_outlined,
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'رمز الـ PIN السري الخاص بك (4–6 أرقام)',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: AppTheme.titleColor(context),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextFormField(
+                      controller: _pinController,
+                      keyboardType: TextInputType.number,
+                      obscureText: _obscurePin,
+                      maxLength: 6,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 2),
+                      decoration: InputDecoration(
+                        hintText: '••••••',
+                        counterText: '',
+                        hintStyle: const TextStyle(color: AppTheme.textMuted, fontSize: 14),
+                        prefixIcon: Icon(
+                          Icons.lock_clock_outlined,
+                          color: AppTheme.emerald.withValues(alpha: 0.8),
+                          size: 20,
+                        ),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _obscurePin
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
+                            size: 20,
+                            color: AppTheme.textMuted,
+                          ),
+                          onPressed: () => setState(() => _obscurePin = !_obscurePin),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 28),
                 CustomButton(

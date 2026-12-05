@@ -197,6 +197,16 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
     _cancelToken = CancelToken();
 
     try {
+      // FF-22: Pre-validate cryptographic SHA-256 BEFORE wasting ~30MB downloading the APK
+      final cleanPreSha = widget.expectedSha256?.trim().toLowerCase() ?? '';
+      if (!RegExp(r'^[a-f0-9]{64}$').hasMatch(cleanPreSha)) {
+        setState(() {
+          _isDownloading = false;
+          _errorMessage = 'فشل التحقق الأمني: التوقيع الرقمي (SHA-256) للتحديث مفقود أو غير صالح';
+        });
+        return;
+      }
+
       final tempDir = await getTemporaryDirectory();
       final updateDir = Directory('${tempDir.path}/apk_updates');
       if (!await updateDir.exists()) {
@@ -322,9 +332,10 @@ class _InAppUpdateDialogState extends State<_InAppUpdateDialog> {
       });
     } catch (e) {
       if (!mounted) return;
+      final cleanMsg = e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '').trim();
       setState(() {
         _isDownloading = false;
-        _errorMessage = 'حدث خطأ أثناء التنزيل: $e';
+        _errorMessage = cleanMsg.isNotEmpty ? cleanMsg : 'حدث خطأ أثناء التنزيل';
       });
     }
   }

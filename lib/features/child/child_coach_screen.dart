@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
+import '../../config/api_config.dart';
 import '../../config/theme.dart';
 import '../../core/api_client.dart';
-import '../../config/api_config.dart';
 import '../../core/error_handler.dart';
 
 /// Backend ChatMessage limits (services/ai_coach.py): message ≤ 1000 chars, each history item ≤ 1000 chars,
@@ -11,8 +11,8 @@ const int kCoachMaxHistoryItems = 10;
 const int kCoachMaxHistoryTotalChars = 4000;
 
 /// Builds the `history` payload for the AI coach from the chat bubbles (oldest → newest).
-/// Client-only bubbles (the static greeting and error bubbles, marked with 'local': 'true') are never sent.
-/// Lengths are counted in code points (runes), the same way the backend's Python validator counts them.
+/// Client-only bubbles (the static greeting, notices, fallbacks, and error bubbles, marked with 'local': 'true')
+/// are never sent. Lengths are counted in code points (runes), the same way the backend's Python validator counts them.
 @visibleForTesting
 List<Map<String, String>> buildCoachHistory(List<Map<String, String>> messages) {
   final turns = <Map<String, String>>[];
@@ -48,13 +48,16 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
   final ScrollController _scroll = ScrollController();
   bool _isTyping = false;
 
+  static const Map<String, String> _welcomeMessage = {
+    'role': 'bot',
+    'text':
+        'أهلاً يا بطل! أنا صديقك الذكي "فطين" 🤖💰.. اسألني أي حاجة عن الفلوس، إزاي تحوش أسرع، أو إزاي تكسب كوينز في الألعاب!',
+    'local': 'true', // static greeting: not part of the conversation history sent to the coach
+    'status': 'success',
+  };
+
   final List<Map<String, String>> _messages = [
-    {
-      'role': 'bot',
-      'text': 'أهلاً يا بطل! أنا صديقك الذكي "فطين" 🤖💰.. اسألني أي حاجة عن الفلوس، إزاي تحوش أسرع، أو إزاي تكسب كوينز في الألعاب!',
-      'local': 'true', // static greeting: not part of the conversation history sent to the coach
-      'status': 'success',
-    },
+    Map<String, String>.from(_welcomeMessage),
   ];
 
   final List<String> _quickQuestions = [
@@ -80,6 +83,41 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
           curve: Curves.easeOut,
         );
       }
+    });
+  }
+
+  Future<void> _confirmClearChat() async {
+    if (_isTyping || _messages.length <= 1) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'بدء محادثة جديدة ✨',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: Text(
+          'هل تريد مسح الرسائل الحالية والبدء من جديد مع فطين؟',
+          style: TextStyle(fontSize: 13, color: AppTheme.subtitleColor(context)),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.emerald),
+            child: const Text('مسح المحادثة'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    setState(() {
+      _messages
+        ..clear()
+        ..add(Map<String, String>.from(_welcomeMessage));
     });
   }
 
@@ -137,21 +175,25 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
       );
       if (!mounted) return;
 
-      final status = res.data['status']?.toString() ?? 'success';
+      final data = res.data is Map ? res.data as Map : const {};
+      final status = data['status']?.toString() ?? 'success';
       final defaultReply = status == 'spend_ceiling_exceeded'
           ? 'تم الوصول إلى الحد الأقصى لميزانية المساعد الذكي الشهرية. يرجى مراجعة ولي الأمر أو مسؤول العائلة.'
-          : (status == 'error'
-              ? 'حدث خطأ أثناء معالجة الطلب، يرجى المحاولة مرة أخرى.'
-              : 'أنا هنا لمساعدتك دائماً يا بطل! 🌟');
-      final reply = res.data['reply']?.toString() ??
-          res.data['response']?.toString() ??
+          : (status == 'provider_not_configured'
+              ? 'خدمة المساعد الذكي غير مفعّلة حالياً على الخادم. يرجى المحاولة لاحقاً!'
+              : (status == 'error'
+                  ? 'حدث خطأ أثناء معالجة الطلب، يرجى المحاولة مرة أخرى.'
+                  : 'أنا هنا لمساعدتك دائماً يا بطل! 🌟'));
+      final reply = data['reply']?.toString() ??
+          data['response']?.toString() ??
           defaultReply;
-      final requestId = res.data['request_id']?.toString();
+      final requestId = data['request_id']?.toString();
 
       setState(() {
         if (status == 'emergency_disabled' ||
             status == 'quota_exceeded' ||
-            status == 'spend_ceiling_exceeded') {
+            status == 'spend_ceiling_exceeded' ||
+            status == 'provider_not_configured') {
           _messages.add({
             'role': 'bot',
             'text': reply,
@@ -180,6 +222,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
             'role': 'bot',
             'text': reply,
             'status': 'fallback',
+            'local': 'true', // canned fallback: never pollute multi-turn history
             if (requestId != null) 'request_id': requestId,
           });
         } else {
@@ -215,6 +258,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
     final isUser = msg['role'] == 'user';
     final status = msg['status'] ?? 'success';
     final text = msg['text'] ?? '';
+    final isDark = AppTheme.isDark(context);
     final hasRetry = (status == 'rate_limited' || status == 'timeout' || status == 'error') &&
         msg['failed_question'] != null &&
         msg['failed_question']!.isNotEmpty;
@@ -238,7 +282,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.04),
+                color: Colors.black.withValues(alpha: 0.04),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -256,10 +300,12 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
       );
     }
 
-    // Bot messages: informative notice bubble for emergency_disabled, quota_exceeded, or spend_ceiling_exceeded
+    // Bot messages: informative notice bubble for emergency_disabled, quota_exceeded,
+    // spend_ceiling_exceeded, or provider_not_configured
     if (status == 'emergency_disabled' ||
         status == 'quota_exceeded' ||
-        status == 'spend_ceiling_exceeded') {
+        status == 'spend_ceiling_exceeded' ||
+        status == 'provider_not_configured') {
       final IconData noticeIcon;
       final String noticeTitle;
       if (status == 'spend_ceiling_exceeded') {
@@ -292,7 +338,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
             border: Border.all(color: const Color(0xFFFDE68A)),
             boxShadow: [
               BoxShadow(
-                color: Colors.amber.withOpacity(0.08),
+                color: Colors.amber.withValues(alpha: 0.08),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -310,12 +356,14 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
                     size: 18,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    noticeTitle,
-                    style: const TextStyle(
-                      color: Color(0xFFB45309),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                  Flexible(
+                    child: Text(
+                      noticeTitle,
+                      style: const TextStyle(
+                        color: Color(0xFFB45309),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ],
@@ -363,7 +411,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
             border: Border.all(color: const Color(0xFFFECACA)),
             boxShadow: [
               BoxShadow(
-                color: Colors.red.withOpacity(0.06),
+                color: Colors.red.withValues(alpha: 0.06),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -381,14 +429,16 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
                     size: 18,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    status == 'rate_limited'
-                        ? 'مهلاً يا بطل! تم تجاوز حد الطلبات ⏳'
-                        : (status == 'timeout' ? 'انتهت مهلة الانتظار ⏱️' : 'تعذر الاتصال ⚠️'),
-                    style: const TextStyle(
-                      color: Color(0xFFB91C1C),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                  Flexible(
+                    child: Text(
+                      status == 'rate_limited'
+                          ? 'مهلاً يا بطل! تم تجاوز حد الطلبات ⏳'
+                          : (status == 'timeout' ? 'انتهت مهلة الانتظار ⏱️' : 'تعذر الاتصال ⚠️'),
+                      style: const TextStyle(
+                        color: Color(0xFFB91C1C),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ],
@@ -465,7 +515,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
             border: Border.all(color: const Color(0xFFBBF7D0)),
             boxShadow: [
               BoxShadow(
-                color: Colors.green.withOpacity(0.04),
+                color: Colors.green.withValues(alpha: 0.04),
                 blurRadius: 8,
                 offset: const Offset(0, 2),
               ),
@@ -483,12 +533,14 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
                     size: 18,
                   ),
                   SizedBox(width: 8),
-                  Text(
-                    'توجيه أمان ذكي 🛡️',
-                    style: TextStyle(
-                      color: AppTheme.emeraldDark,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
+                  Flexible(
+                    child: Text(
+                      'توجيه أمان ذكي 🛡️',
+                      style: TextStyle(
+                        color: AppTheme.emeraldDark,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
                     ),
                   ),
                 ],
@@ -515,7 +567,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
       );
     }
 
-    // Standard bot message ('success')
+    // Standard bot message ('success' or calm local 'fallback' without error styling)
     return Align(
       alignment: Alignment.centerRight,
       child: Container(
@@ -525,16 +577,19 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
         ),
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.cardBg(context),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(20),
             topRight: Radius.circular(20),
             bottomLeft: Radius.circular(20),
             bottomRight: Radius.zero,
           ),
+          border: status == 'fallback'
+              ? Border.all(color: AppTheme.borderColor(context))
+              : null,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: isDark ? 0.14 : 0.04),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -545,8 +600,8 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
           children: [
             Text(
               text,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
+              style: TextStyle(
+                color: isDark ? AppTheme.textPrimaryDark : AppTheme.textPrimary,
                 fontSize: 14,
                 height: 1.45,
               ),
@@ -567,9 +622,16 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('صديقي المالي الذكي (فطين) 🤖'),
+        actions: [
+          IconButton(
+            onPressed: (_isTyping || _messages.length <= 1) ? null : _confirmClearChat,
+            icon: const Icon(Icons.delete_sweep_outlined),
+            tooltip: 'بدء محادثة جديدة',
+          ),
+        ],
       ),
       body: SafeArea(
         child: Column(
@@ -584,8 +646,14 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
                 separatorBuilder: (_, __) => const SizedBox(width: 8),
                 itemBuilder: (context, index) {
                   return ActionChip(
-                    label: Text(_quickQuestions[index], style: const TextStyle(fontSize: 12)),
-                    backgroundColor: Colors.white,
+                    label: Text(
+                      _quickQuestions[index],
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.titleColor(context),
+                      ),
+                    ),
+                    backgroundColor: AppTheme.cardBg(context),
                     side: const BorderSide(color: AppTheme.emerald),
                     onPressed: _isTyping
                         ? null
@@ -597,7 +665,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
                 },
               ),
             ),
-            const Divider(height: 1),
+            Divider(height: 1, color: AppTheme.borderColor(context)),
 
             // Messages
             Expanded(
@@ -616,9 +684,20 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
                 padding: EdgeInsets.symmetric(horizontal: 24, vertical: 8),
                 child: Row(
                   children: [
-                    SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+                    SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.emerald),
+                    ),
                     SizedBox(width: 8),
-                    Text('فطين يفكر في الإجابة... 🤖', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                    Flexible(
+                      child: Text(
+                        'فطين يفكر في الإجابة... 🤖',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                      ),
+                    ),
                   ],
                 ),
               ),
@@ -626,7 +705,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
             // Input
             Container(
               padding: const EdgeInsets.all(12),
-              color: Colors.white,
+              color: AppTheme.cardBg(context),
               child: Row(
                 children: [
                   Expanded(
@@ -640,7 +719,7 @@ class _ChildCoachScreenState extends State<ChildCoachScreen> {
                         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(24),
-                          borderSide: const BorderSide(color: AppTheme.cardBorder),
+                          borderSide: BorderSide(color: AppTheme.borderColor(context)),
                         ),
                       ),
                       onSubmitted: (v) {

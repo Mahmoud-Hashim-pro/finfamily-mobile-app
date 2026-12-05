@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../core/notification_service.dart';
+import '../../core/update_checker.dart';
 import 'child_home_screen.dart';
+import 'child_profile_screen.dart';
+import 'learn_screen.dart';
 import 'meeza_card_screen.dart';
 import 'wallet_screen.dart';
-import 'learn_screen.dart';
-import 'child_profile_screen.dart';
-import '../../core/update_checker.dart';
 
 class ChildNavShell extends StatefulWidget {
   const ChildNavShell({super.key});
@@ -17,17 +18,24 @@ class ChildNavShell extends StatefulWidget {
 class _ChildNavShellState extends State<ChildNavShell> {
   int _currentIndex = 0;
 
-  // IndexedStack keeps every tab alive, so tabs showing wallet data refetch when reopened
+  // IndexedStack keeps every tab alive, so tabs showing wallet/progress data refetch when reopened
   final ValueNotifier<int> _homeRefresh = ValueNotifier(0);
   final ValueNotifier<int> _meezaRefresh = ValueNotifier(0);
   final ValueNotifier<int> _walletRefresh = ValueNotifier(0);
+  final ValueNotifier<int> _learnRefresh = ValueNotifier(0);
   final ValueNotifier<int> _profileRefresh = ValueNotifier(0);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       UpdateChecker.checkForUpdates(context);
+      try {
+        NotificationService().refresh();
+      } catch (_) {
+        // Safe fallback in headless tests without notification backend
+      }
     });
   }
 
@@ -36,6 +44,7 @@ class _ChildNavShellState extends State<ChildNavShell> {
     _homeRefresh.dispose();
     _meezaRefresh.dispose();
     _walletRefresh.dispose();
+    _learnRefresh.dispose();
     _profileRefresh.dispose();
     super.dispose();
   }
@@ -51,6 +60,9 @@ class _ChildNavShellState extends State<ChildNavShell> {
           break;
         case 2:
           _walletRefresh.value++;
+          break;
+        case 3:
+          _learnRefresh.value++;
           break;
         case 4:
           _profileRefresh.value++;
@@ -69,7 +81,7 @@ class _ChildNavShellState extends State<ChildNavShell> {
           ChildHomeScreen(refreshSignal: _homeRefresh),
           MeezaCardScreen(refreshSignal: _meezaRefresh),
           WalletScreen(refreshSignal: _walletRefresh),
-          const LearnScreen(),
+          LearnScreen(refreshSignal: _learnRefresh),
           ChildProfileScreen(refreshSignal: _profileRefresh),
         ],
       ),
@@ -78,7 +90,7 @@ class _ChildNavShellState extends State<ChildNavShell> {
           color: const Color(0xFF0B192C),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.2),
+              color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 20,
               offset: const Offset(0, -6),
             ),

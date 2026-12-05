@@ -14,6 +14,8 @@ import 'mfa_screen.dart';
 import 'auth_input_utils.dart';
 import '../parent/parent_nav_shell.dart';
 
+final RegExp _parentEmailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
 class ParentLoginScreen extends StatefulWidget {
   const ParentLoginScreen({super.key});
 
@@ -33,6 +35,13 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _launchExternalUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   Future<void> _showForgotPasswordDialog() async {
@@ -170,7 +179,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('تعذر إتمام الدخول عبر Google: ${e.toString()}'),
+          content: Text('تعذر إتمام الدخول عبر Google: ${ApiErrorHandler.getErrorMessage(e)}'),
           backgroundColor: AppTheme.coral,
         ),
       );
@@ -184,9 +193,10 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthState>(context);
+    final isDark = AppTheme.isDark(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('دخول ولي الأمر'),
       ),
@@ -205,7 +215,8 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                     height: 72,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: AppTheme.navy.withOpacity(0.08),
+                      color: (isDark ? AppTheme.emerald : AppTheme.navy)
+                          .withValues(alpha: 0.1),
                     ),
                     child: const Center(
                       child: Text('👔', style: TextStyle(fontSize: 34)),
@@ -213,22 +224,22 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                   ),
                 ),
                 const SizedBox(height: 20),
-                const Text(
+                Text(
                   'مرحباً بك مجدداً!',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.navy,
+                    color: AppTheme.titleColor(context),
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'أدخل بريدك الإلكتروني وكلمة المرور لمتابعة عائلتك',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 13,
-                    color: AppTheme.textSecondary,
+                    color: AppTheme.subtitleColor(context),
                   ),
                 ),
                 const SizedBox(height: 32),
@@ -243,7 +254,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                     if (value == null || value.trim().isEmpty) {
                       return 'يرجى إدخال البريد الإلكتروني';
                     }
-                    if (!value.contains('@')) {
+                    if (!_parentEmailRegex.hasMatch(value.trim())) {
                       return 'صيغة البريد الإلكتروني غير صحيحة';
                     }
                     return null;
@@ -298,7 +309,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
 
                 Row(
                   children: [
-                    Expanded(child: Divider(color: Colors.grey.shade300, thickness: 1)),
+                    Expanded(child: Divider(color: AppTheme.borderColor(context), thickness: 1)),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 14),
                       child: Text(
@@ -310,7 +321,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                         ),
                       ),
                     ),
-                    Expanded(child: Divider(color: Colors.grey.shade300, thickness: 1)),
+                    Expanded(child: Divider(color: AppTheme.borderColor(context), thickness: 1)),
                   ],
                 ),
                 const SizedBox(height: 16),
@@ -324,7 +335,7 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                     border: Border.all(color: const Color(0xFFDADCE0), width: 1.2),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.04),
+                        color: Colors.black.withValues(alpha: 0.04),
                         blurRadius: 8,
                         offset: const Offset(0, 2),
                       ),
@@ -345,9 +356,9 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                                   color: Color(0xFF4285F4),
                                 ),
                               )
-                            : Row(
+                            : const Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
-                                children: const [
+                                children: [
                                   GoogleIconWidget(size: 22),
                                   SizedBox(width: 12),
                                   Text(
@@ -367,12 +378,13 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                 ),
                 const SizedBox(height: 20),
 
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
-                    const Text(
+                    Text(
                       'ليس لديك حساب عائلي بعد؟',
-                      style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
+                      style: TextStyle(fontSize: 14, color: AppTheme.subtitleColor(context)),
                     ),
                     TextButton(
                       onPressed: () {
@@ -390,24 +402,36 @@ class _ParentLoginScreenState extends State<ParentLoginScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                Center(
-                  child: TextButton(
-                    onPressed: () async {
-                      final uri = Uri.parse('https://finfamily-backend.vercel.app/privacy');
-                      if (await canLaunchUrl(uri)) {
-                        await launchUrl(uri, mode: LaunchMode.externalApplication);
-                      }
-                    },
-                    child: const Text(
-                      'سياسة الخصوصية وحماية البيانات',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textMuted,
-                        decoration: TextDecoration.underline,
+                const SizedBox(height: 8),
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  children: [
+                    TextButton(
+                      onPressed: () => _launchExternalUrl(ApiConfig.privacyPolicyUrl),
+                      child: const Text(
+                        'سياسة الخصوصية',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textMuted,
+                          decoration: TextDecoration.underline,
+                        ),
                       ),
                     ),
-                  ),
+                    const Text('•', style: TextStyle(fontSize: 12, color: AppTheme.textMuted)),
+                    TextButton(
+                      onPressed: () => _launchExternalUrl(ApiConfig.termsOfServiceUrl),
+                      child: const Text(
+                        'شروط الاستخدام',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: AppTheme.textMuted,
+                          decoration: TextDecoration.underline,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -447,7 +471,7 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
 
   Future<void> _send() async {
     final email = _emailController.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
+    if (email.isEmpty || !_parentEmailRegex.hasMatch(email)) {
       setState(() => _dialogError = 'يرجى إدخال بريد إلكتروني صحيح');
       return;
     }
@@ -481,42 +505,44 @@ class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
       child: AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('استعادة كلمة المرور 🔐', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'أدخل بريدك الإلكتروني المسجل وسنرسل لك تعليمات إعادة تعيين كلمة المرور.',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                labelText: 'البريد الإلكتروني',
-                hintText: 'name@example.com',
-                prefixIcon: const Icon(Icons.email_outlined, size: 20),
-                filled: true,
-                fillColor: AppTheme.backgroundLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'أدخل بريدك الإلكتروني المسجل وسنرسل لك تعليمات إعادة تعيين كلمة المرور.',
+                style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
               ),
-            ),
-            if (_dialogError != null) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _emailController,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(
+                  labelText: 'البريد الإلكتروني',
+                  hintText: 'name@example.com',
+                  prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              if (_dialogError != null) ...[
+                const SizedBox(height: 8),
+                Text(_dialogError!, style: const TextStyle(color: AppTheme.coral, fontSize: 12)),
+              ],
               const SizedBox(height: 8),
-              Text(_dialogError!, style: const TextStyle(color: AppTheme.coral, fontSize: 12)),
-            ],
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: _isSending
-                    ? null
-                    : () => Navigator.pop(context, const _ForgotPasswordResult(openReset: true)),
-                child: const Text('لديك رمز استعادة بالفعل؟ اضغط هنا', style: TextStyle(fontSize: 12)),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: _isSending
+                      ? null
+                      : () => Navigator.pop(context, const _ForgotPasswordResult(openReset: true)),
+                  child: const Text('لديك رمز استعادة بالفعل؟ اضغط هنا', style: TextStyle(fontSize: 12)),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
         actions: [
           TextButton(
@@ -602,44 +628,46 @@ class _ResetPasswordDialogState extends State<_ResetPasswordDialog> {
       child: AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('إعادة تعيين كلمة المرور 🔑', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'الصق رابط الاستعادة أو الرمز المرسل إلى بريدك الإلكتروني مع كلمة المرور الجديدة:',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _tokenController,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                labelText: 'رمز أو رابط الاستعادة',
-                hintText: 'الصق الرابط أو الرمز من البريد الإلكتروني',
-                filled: true,
-                fillColor: AppTheme.backgroundLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'الصق رابط الاستعادة أو الرمز المرسل إلى بريدك الإلكتروني مع كلمة المرور الجديدة:',
+                style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _newPasswordController,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: 'كلمة المرور الجديدة',
-                hintText: '8 أحرف على الأقل',
-                filled: true,
-                fillColor: AppTheme.backgroundLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              const SizedBox(height: 14),
+              TextField(
+                controller: _tokenController,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  labelText: 'رمز أو رابط الاستعادة',
+                  hintText: 'الصق الرابط أو الرمز من البريد الإلكتروني',
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
               ),
-            ),
-            if (_dialogError != null) ...[
-              const SizedBox(height: 8),
-              Text(_dialogError!, style: const TextStyle(color: AppTheme.coral, fontSize: 12)),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _newPasswordController,
+                obscureText: true,
+                decoration: InputDecoration(
+                  labelText: 'كلمة المرور الجديدة',
+                  hintText: '8 أحرف على الأقل',
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              if (_dialogError != null) ...[
+                const SizedBox(height: 8),
+                Text(_dialogError!, style: const TextStyle(color: AppTheme.coral, fontSize: 12)),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
           TextButton(

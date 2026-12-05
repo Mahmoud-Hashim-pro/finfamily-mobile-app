@@ -1,0 +1,37 @@
+name: Build and Verify iOS App
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-build:
+    name: iOS Build & Xcode Verification (No Codesign)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@f2c4f6686ca8e8d6e6d0f28410eeef506ed66aff # v2.18.0
+        with:
+          flutter-version: '3.27.1'
+          channel: 'stable'
+
+      - name: Ensure iOS Xcode Project & Restore Custom Assets/Info.plist
+        run: |
+          flutter create --platforms=ios --org com.finfamily.app --project-name finfamily_mobile .
+          git checkout -- .
+
+      - name: Install Flutter dependencies
+        run: flutter pub get
+
+      - name: Build iOS Release Bundle (Unsigned Verification)
+        run: flutter build ios --release --no-codesign

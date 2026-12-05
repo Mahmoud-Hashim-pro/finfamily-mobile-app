@@ -92,73 +92,92 @@ class _MfaScreenState extends State<MfaScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthState>(context);
+    final isDark = AppTheme.isDark(context);
 
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(
-        title: const Text('التحقق بخطوتين (2FA)'),
-      ),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 74,
-                  height: 74,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppTheme.navy.withOpacity(0.08),
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) {
+          final currentAuth = Provider.of<AuthState>(context, listen: false);
+          if (currentAuth.status != AuthStatus.authenticated) {
+            currentAuth.cancelMfa();
+          }
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.scaffoldBg(context),
+        appBar: AppBar(
+          title: const Text('التحقق بخطوتين (2FA)'),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 74,
+                    height: 74,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: (isDark ? AppTheme.emerald : AppTheme.navy)
+                          .withValues(alpha: 0.12),
+                    ),
+                    child: Center(
+                      child: Icon(
+                        Icons.security,
+                        size: 36,
+                        color: isDark ? AppTheme.emerald : AppTheme.navy,
+                      ),
+                    ),
                   ),
-                  child: const Center(
-                    child: Icon(Icons.security, size: 36, color: AppTheme.navy),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'تأكيد هوية ولي الأمر',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 22,
+                    fontWeight: FontWeight.w800,
+                    color: AppTheme.titleColor(context),
                   ),
                 ),
-              ),
-              const SizedBox(height: 24),
-              const Text(
-                'تأكيد هوية ولي الأمر',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w800,
-                  color: AppTheme.navy,
+                const SizedBox(height: 8),
+                Text(
+                  'أدخل الرمز المكون من 6 أرقام من تطبيق الموثق (Google/Microsoft Authenticator)',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: AppTheme.subtitleColor(context),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'أدخل الرمز المكون من 6 أرقام من تطبيق الموثق (Google/Microsoft Authenticator)',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 14, color: AppTheme.textSecondary),
-              ),
-              const SizedBox(height: 36),
+                const SizedBox(height: 36),
 
-              CustomTextField(
-                controller: _codeController,
-                label: 'رمز التحقق (6 أرقام)',
-                hint: '123456',
-                keyboardType: TextInputType.number,
-                prefixIcon: Icons.lock_outline,
-              ),
-              const SizedBox(height: 30),
-
-              CustomButton(
-                text: 'تأكيد ودخول',
-                isLoading: auth.status == AuthStatus.loading,
-                onPressed: _handleVerify,
-              ),
-              const SizedBox(height: 16),
-
-              Center(
-                child: TextButton.icon(
-                  onPressed: _showRecoveryDialog,
-                  icon: const Icon(Icons.key, size: 18),
-                  label: const Text('استخدام كود استعادة الطوارئ (Recovery Code)'),
+                CustomTextField(
+                  controller: _codeController,
+                  label: 'رمز التحقق (6 أرقام)',
+                  hint: '123456',
+                  keyboardType: TextInputType.number,
+                  prefixIcon: Icons.lock_outline,
                 ),
-              ),
-            ],
+                const SizedBox(height: 30),
+
+                CustomButton(
+                  text: 'تأكيد ودخول',
+                  isLoading: auth.status == AuthStatus.loading,
+                  onPressed: _handleVerify,
+                ),
+                const SizedBox(height: 16),
+
+                Center(
+                  child: TextButton.icon(
+                    onPressed: _showRecoveryDialog,
+                    icon: const Icon(Icons.key, size: 18),
+                    label: const Text('استخدام كود استعادة الطوارئ (Recovery Code)'),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -226,36 +245,38 @@ class _RecoveryCodeDialogState extends State<_RecoveryCodeDialog> {
       child: AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         title: const Text('كود استعادة الطوارئ 🔐', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'أدخل أحد أكواد الاستعادة الاحتياطية التي تم إنشاؤها لحسابك بالصيغة XXXX-XXXX-XXXX-XXXX',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _recoveryController,
-              textCapitalization: TextCapitalization.characters,
-              autocorrect: false,
-              enableSuggestions: false,
-              decoration: InputDecoration(
-                hintText: 'ABCD-EFGH-2345-6789',
-                labelText: 'كود الاستعادة (XXXX-XXXX-XXXX-XXXX)',
-                filled: true,
-                fillColor: AppTheme.backgroundLight,
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-            ),
-            if (_dialogError != null) ...[
-              const SizedBox(height: 8),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               Text(
-                _dialogError!,
-                style: const TextStyle(color: AppTheme.coral, fontSize: 12),
+                'أدخل أحد أكواد الاستعادة الاحتياطية التي تم إنشاؤها لحسابك بالصيغة XXXX-XXXX-XXXX-XXXX',
+                style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
               ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: _recoveryController,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                enableSuggestions: false,
+                decoration: InputDecoration(
+                  hintText: 'ABCD-EFGH-2345-6789',
+                  labelText: 'كود الاستعادة (XXXX-XXXX-XXXX-XXXX)',
+                  filled: true,
+                  fillColor: AppTheme.scaffoldBg(context),
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+              if (_dialogError != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _dialogError!,
+                  style: const TextStyle(color: AppTheme.coral, fontSize: 12),
+                ),
+              ],
             ],
-          ],
+          ),
         ),
         actions: [
           TextButton(

@@ -1,11 +1,13 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../../config/theme.dart';
+import '../../core/notification_service.dart';
+import '../../core/update_checker.dart';
 import 'parent_dashboard_screen.dart';
 import 'allowance_screen.dart';
 import 'approvals_screen.dart';
 import 'parent_coach_screen.dart';
 import 'family_members_screen.dart';
-import '../../core/update_checker.dart';
 
 class ParentNavShell extends StatefulWidget {
   const ParentNavShell({super.key});
@@ -26,7 +28,11 @@ class _ParentNavShellState extends State<ParentNavShell> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       UpdateChecker.checkForUpdates(context);
+      try {
+        unawaited(NotificationService().refresh());
+      } catch (_) {}
     });
   }
 
@@ -39,13 +45,33 @@ class _ParentNavShellState extends State<ParentNavShell> {
     super.dispose();
   }
 
+  void _switchTab(int index) {
+    if (index != _currentIndex) {
+      if (index == 0) {
+        _dashboardRefreshSignal.value++;
+      } else if (index == 1) {
+        _allowanceRefreshSignal.value++;
+      } else if (index == 2) {
+        _approvalsRefreshSignal.value++;
+      } else if (index == 4) {
+        _familyRefreshSignal.value++;
+      }
+    }
+    setState(() => _currentIndex = index);
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
     return Scaffold(
       body: IndexedStack(
         index: _currentIndex,
         children: [
-          ParentDashboardScreen(refreshSignal: _dashboardRefreshSignal),
+          ParentDashboardScreen(
+            refreshSignal: _dashboardRefreshSignal,
+            onNavigateTab: _switchTab,
+          ),
           AllowanceScreen(refreshSignal: _allowanceRefreshSignal),
           ApprovalsScreen(refreshSignal: _approvalsRefreshSignal),
           const ParentCoachScreen(),
@@ -54,10 +80,13 @@ class _ParentNavShellState extends State<ParentNavShell> {
       ),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.cardBg(context),
+          border: Border(
+            top: BorderSide(color: AppTheme.borderColor(context), width: 0.8),
+          ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.06),
+              color: Colors.black.withValues(alpha: isDark ? 0.28 : 0.06),
               blurRadius: 16,
               offset: const Offset(0, -4),
             ),
@@ -68,24 +97,11 @@ class _ParentNavShellState extends State<ParentNavShell> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             child: BottomNavigationBar(
               currentIndex: _currentIndex,
-              onTap: (index) {
-                if (index != _currentIndex) {
-                  if (index == 0) {
-                    _dashboardRefreshSignal.value++;
-                  } else if (index == 1) {
-                    _allowanceRefreshSignal.value++;
-                  } else if (index == 2) {
-                    _approvalsRefreshSignal.value++;
-                  } else if (index == 4) {
-                    _familyRefreshSignal.value++;
-                  }
-                }
-                setState(() => _currentIndex = index);
-              },
+              onTap: _switchTab,
               backgroundColor: Colors.transparent,
               elevation: 0,
               type: BottomNavigationBarType.fixed,
-              selectedItemColor: AppTheme.navy,
+              selectedItemColor: isDark ? AppTheme.emerald : AppTheme.navy,
               unselectedItemColor: AppTheme.textMuted,
               selectedLabelStyle: const TextStyle(
                 fontWeight: FontWeight.bold,

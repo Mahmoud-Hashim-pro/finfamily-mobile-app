@@ -18,8 +18,9 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
   List<CardModel> _cards = [];
   bool _isLoading = true;
   String? _errorMessage;
-  // userIds with a card replacement in flight
+  // userIds with a card replacement or freeze toggle in flight
   final Set<String> _replacing = {};
+  final Set<String> _togglingCardIds = {};
 
   @override
   void initState() {
@@ -75,8 +76,9 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
     _cards[i] = updated;
   }
 
-  Future<void> _toggleFreeze(int index) async {
-    final current = _cards[index];
+  Future<void> _toggleFreeze(CardModel current) async {
+    if (_togglingCardIds.contains(current.userId)) return;
+
     if (current.isDeactivated) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -87,11 +89,13 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
       );
       return;
     }
+
     final newStatus = current.isFrozen ? 'active' : 'frozen';
+    setState(() => _togglingCardIds.add(current.userId));
 
     try {
       await ApiClient().patch(
-        '/wallet/child/${current.userId}/card-status',
+        ApiConfig.childCardStatus(current.userId),
         data: {'card_status': newStatus},
       );
 
@@ -107,7 +111,6 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
         ));
       });
 
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -115,8 +118,7 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
                 ? 'تم تجميد كارت ${current.cardholderName} بنجاح 🔒'
                 : 'تم تنشيط كارت ${current.cardholderName} بنجاح 🔓',
           ),
-          backgroundColor:
-              newStatus == 'frozen' ? AppTheme.coral : AppTheme.emerald,
+          backgroundColor: newStatus == 'frozen' ? AppTheme.coral : AppTheme.emerald,
         ),
       );
     } catch (e) {
@@ -127,6 +129,12 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
           backgroundColor: AppTheme.coral,
         ),
       );
+    } finally {
+      if (mounted) {
+        setState(() => _togglingCardIds.remove(current.userId));
+      } else {
+        _togglingCardIds.remove(current.userId);
+      }
     }
   }
 
@@ -199,28 +207,41 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
     }
   }
 
+  Widget _scrollableState(Widget child) {
+    return LayoutBuilder(
+      builder: (ctx, constraints) => SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(child: child),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('كروت ميزة العائلية (Meeza Cards)'),
       ),
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadCards,
-          color: AppTheme.navy,
+          color: isDark ? AppTheme.emerald : AppTheme.navy,
           child: _isLoading
-              ? const Center(child: CircularProgressIndicator())
+              ? _scrollableState(const CircularProgressIndicator())
               : _errorMessage != null
-                  ? Center(
-                      child: Padding(
+                  ? _scrollableState(
+                      Padding(
                         padding: const EdgeInsets.all(24),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.error_outline,
-                                color: AppTheme.coral, size: 48),
+                            const Icon(Icons.error_outline, color: AppTheme.coral, size: 48),
                             const SizedBox(height: 12),
                             Text(
                               _errorMessage!,
@@ -237,30 +258,27 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
                       ),
                     )
                   : _cards.isEmpty
-                      ? Center(
-                          child: Padding(
+                      ? _scrollableState(
+                          Padding(
                             padding: const EdgeInsets.all(24),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                const Text('💳',
-                                    style: TextStyle(fontSize: 48)),
+                                const Text('💳', style: TextStyle(fontSize: 48)),
                                 const SizedBox(height: 12),
-                                const Text(
+                                Text(
                                   'لا توجد كروت ميزة مفعلة حتى الآن',
                                   style: TextStyle(
                                     fontSize: 16,
                                     fontWeight: FontWeight.bold,
-                                    color: AppTheme.navy,
+                                    color: AppTheme.titleColor(context),
                                   ),
                                 ),
                                 const SizedBox(height: 6),
-                                const Text(
+                                Text(
                                   'قم بإضافة طفل في شاشة أفراد العائلة ليتم توليد كارت ميزة افتراضي له فوراً',
                                   textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      color: AppTheme.textMuted),
+                                  style: TextStyle(fontSize: 13, color: AppTheme.subtitleColor(context)),
                                 ),
                                 const SizedBox(height: 20),
                                 ElevatedButton.icon(
@@ -270,15 +288,13 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12),
                                     ),
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 20, vertical: 12),
+                                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                                   ),
                                   onPressed: () async {
                                     await Navigator.push(
                                       context,
                                       MaterialPageRoute(
-                                        builder: (_) =>
-                                            const FamilyMembersScreen(),
+                                        builder: (_) => const FamilyMembersScreen(),
                                       ),
                                     );
                                     _loadCards();
@@ -292,45 +308,41 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
                         )
                       : ListView.separated(
                           physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 16),
+                          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
                           itemCount: _cards.length,
-                          separatorBuilder: (_, __) =>
-                              const SizedBox(height: 32),
+                          separatorBuilder: (_, __) => const SizedBox(height: 32),
                           itemBuilder: (context, index) {
                             final card = _cards[index];
+                            final isToggling = _togglingCardIds.contains(card.userId);
+
                             return Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Row(
-                                  mainAxisAlignment:
-                                      MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                   children: [
                                     Expanded(
-                                       child: Text(
-                                         card.cardholderName,
-                                         maxLines: 1,
-                                         overflow: TextOverflow.ellipsis,
-                                         style: const TextStyle(
-                                           fontSize: 18,
-                                           fontWeight: FontWeight.w800,
-                                           color: AppTheme.navy,
-                                         ),
-                                       ),
-                                     ),
-                                      const SizedBox(width: 8),
+                                      child: Text(
+                                        card.cardholderName,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.w800,
+                                          color: AppTheme.titleColor(context),
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 4),
+                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                       decoration: BoxDecoration(
                                         color: card.isDeactivated
-                                            ? Colors.grey.withOpacity(0.18)
+                                            ? Colors.grey.withValues(alpha: 0.18)
                                             : card.isFrozen
-                                                ? AppTheme.coral.withOpacity(0.12)
-                                                : AppTheme.emerald
-                                                    .withOpacity(0.12),
-                                        borderRadius:
-                                            BorderRadius.circular(12),
+                                                ? AppTheme.coral.withValues(alpha: 0.14)
+                                                : AppTheme.emerald.withValues(alpha: 0.14),
+                                        borderRadius: BorderRadius.circular(12),
                                       ),
                                       child: Text(
                                         card.isDeactivated
@@ -340,7 +352,7 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
                                                 : 'نشط ومفعل ✅',
                                         style: TextStyle(
                                           color: card.isDeactivated
-                                              ? Colors.grey.shade700
+                                              ? Colors.grey.shade500
                                               : card.isFrozen
                                                   ? AppTheme.coral
                                                   : AppTheme.emeraldDark,
@@ -355,9 +367,9 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
                                 MeezaCardWidget(
                                   card: card,
                                   showControls: true,
-                                  onFreezeToggle: card.isDeactivated
+                                  onFreezeToggle: (card.isDeactivated || isToggling)
                                       ? null
-                                      : () => _toggleFreeze(index),
+                                      : () => _toggleFreeze(card),
                                 ),
                                 if (card.isDeactivated) ...[
                                   const SizedBox(height: 12),
@@ -379,8 +391,7 @@ class _FamilyCardsScreenState extends State<FamilyCardsScreen> {
                                           ? const SizedBox(
                                               width: 16,
                                               height: 16,
-                                              child: CircularProgressIndicator(
-                                                  strokeWidth: 2, color: Colors.white),
+                                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
                                             )
                                           : const Icon(Icons.autorenew, size: 18),
                                       label: const Text('استخراج كارت جديد'),

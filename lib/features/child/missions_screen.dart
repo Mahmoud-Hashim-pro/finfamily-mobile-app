@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import '../../config/theme.dart';
+import 'package:provider/provider.dart';
 import '../../config/api_config.dart';
+import '../../config/theme.dart';
 import '../../core/api_client.dart';
+import '../../core/auth_state.dart';
 import '../../core/error_handler.dart';
 import '../../models/mission_model.dart';
+import '../../widgets/custom_text_field.dart';
 
 /// Parses a /missions/mine item. XP mirrors the backend award on approval:
 /// chores give int(reward) XP (review_mission → apply_xp(child, int(mission.reward))), redemptions give none.
@@ -41,6 +44,17 @@ List<Map> mergeMissionPages(List<List<dynamic>> pages) {
   }
   return merged;
 }
+
+const List<Map<String, String>> _redemptionCategories = [
+  {'id': 'Entertainment', 'label': 'ترفيه وسينما 🎬'},
+  {'id': 'Shopping', 'label': 'تسوق ومشتريات 🛍️'},
+  {'id': 'Education', 'label': 'تعليم وكتب 🎓'},
+  {'id': 'Gaming', 'label': 'ألعاب فيديو 🎮'},
+  {'id': 'Food', 'label': 'أكل ومطاعم 🍔'},
+  {'id': 'Toys', 'label': 'ألعاب ودمى 🧸'},
+  {'id': 'Sports', 'label': 'رياضة ⚽'},
+  {'id': 'Other', 'label': 'أخرى 🎁'},
+];
 
 class MissionsScreen extends StatefulWidget {
   const MissionsScreen({super.key});
@@ -105,14 +119,26 @@ class _MissionsScreenState extends State<MissionsScreen> {
     }
   }
 
+  Future<void> _refreshAuthUserSafely() async {
+    if (!mounted) return;
+    try {
+      await Provider.of<AuthState>(context, listen: false).refreshCurrentUser();
+    } catch (_) {
+      // Optional in standalone widget tests without AuthState
+    }
+  }
+
   Future<void> _submitMission(int index) async {
     final submitted = await showDialog<bool>(
       context: context,
       builder: (_) => _SubmitMissionDialog(
         mission: _missions[index],
-        // Refresh the list whenever the submit succeeds, even if the dialog is gone by then
+        // Refresh the list and user streak whenever the submit succeeds
         onSubmitted: () {
-          if (mounted) _loadMissions();
+          if (mounted) {
+            _loadMissions();
+            _refreshAuthUserSafely();
+          }
         },
       ),
     );
@@ -125,146 +151,34 @@ class _MissionsScreenState extends State<MissionsScreen> {
     );
   }
 
-  void _showRedemptionDialog() {
-    final titleController = TextEditingController();
-    final amountController = TextEditingController(text: '50.00');
-    String selectedCategory = 'Entertainment';
-    bool isSubmitting = false;
-    String? dialogError;
-
-    final categories = ['Entertainment', 'Shopping', 'Education', 'Gaming', 'Food', 'Other'];
-
-    showDialog(
+  Future<void> _showRedemptionDialog() async {
+    final created = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Row(
-            children: [
-              Text('🏆 ', style: TextStyle(fontSize: 22)),
-              Text('طلب استبدال مكافأة', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: AppTheme.navy)),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'اطلب من ولي الأمر مكافأة أو هدية مقابل خصم قيمتها من رصيد محفظتك:',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-                ),
-                const SizedBox(height: 14),
-                if (dialogError != null)
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(color: AppTheme.coral.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
-                    child: Text(dialogError!, style: const TextStyle(color: AppTheme.coral, fontSize: 11, fontWeight: FontWeight.bold)),
-                  ),
-                TextField(
-                  controller: titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'عنوان المكافأة (مثال: شراء قصة، لعبة)',
-                    prefixIcon: Icon(Icons.card_giftcard, color: AppTheme.navy),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: amountController,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(
-                    labelText: 'القيمة (جنيه مصري)',
-                    prefixIcon: Icon(Icons.monetization_on_outlined, color: AppTheme.emerald),
-                    suffixText: 'ج.م',
-                  ),
-                ),
-                const SizedBox(height: 12),
-                DropdownButtonFormField<String>(
-                  value: selectedCategory,
-                  decoration: const InputDecoration(
-                    labelText: 'فئة الطلب',
-                    prefixIcon: Icon(Icons.category, color: AppTheme.navy),
-                  ),
-                  items: categories.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-                  onChanged: (val) {
-                    if (val != null) setDialogState(() => selectedCategory = val);
-                  },
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: isSubmitting ? null : () => Navigator.pop(ctx),
-              child: const Text('إلغاء'),
-            ),
-            ElevatedButton(
-              onPressed: isSubmitting
-                  ? null
-                  : () async {
-                      final title = titleController.text.trim();
-                      if (title.isEmpty) {
-                        setDialogState(() => dialogError = 'يرجى إدخال اسم المكافأة');
-                        return;
-                      }
-                      final amt = double.tryParse(amountController.text.trim());
-                      if (amt == null || amt <= 0) {
-                        setDialogState(() => dialogError = 'يرجى إدخال مبلغ صحيح');
-                        return;
-                      }
-
-                      setDialogState(() {
-                        isSubmitting = true;
-                        dialogError = null;
-                      });
-
-                      try {
-                        await ApiClient().post(
-                          '/missions/redeem',
-                          data: {
-                            'title': title,
-                            'reward': amt,
-                            'category': selectedCategory,
-                            'icon': '🏆',
-                          },
-                        );
-
-                        if (ctx.mounted) Navigator.pop(ctx);
-                        if (!mounted) return;
-
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('تم إرسال طلب استبدال المكافأة لولي الأمر للموافقة عليها! 🎁'),
-                            backgroundColor: AppTheme.emerald,
-                          ),
-                        );
-                        _loadMissions();
-                      } catch (e) {
-                        if (ctx.mounted) {
-                          setDialogState(() {
-                            isSubmitting = false;
-                            dialogError = ApiErrorHandler.getErrorMessage(e);
-                          });
-                        }
-                      }
-                    },
-              style: ElevatedButton.styleFrom(backgroundColor: AppTheme.emerald),
-              child: isSubmitting
-                  ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                  : const Text('إرسال الطلب'),
-            ),
-          ],
-        ),
+      builder: (_) => _RedemptionDialog(
+        onRedeemed: () {
+          if (mounted) {
+            _loadMissions();
+            _refreshAuthUserSafely();
+          }
+        },
+      ),
+    );
+    if (created != true || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('تم إرسال طلب استبدال المكافأة لولي الأمر للموافقة عليها! 🎁'),
+        backgroundColor: AppTheme.emerald,
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final bool isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('المهام والفلوس (Missions) 🧹'),
       ),
@@ -293,7 +207,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
                       Container(
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: AppTheme.gold.withOpacity(0.2),
+                          color: AppTheme.gold.withValues(alpha: 0.2),
                           shape: BoxShape.circle,
                         ),
                         child: const Text('⭐', style: TextStyle(fontSize: 28)),
@@ -331,18 +245,30 @@ class _MissionsScreenState extends State<MissionsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'قائمة المهام العائلية:',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                        color: AppTheme.navy,
+                    Expanded(
+                      child: Text(
+                        'قائمة المهام العائلية:',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: AppTheme.titleColor(context),
+                        ),
                       ),
                     ),
+                    const SizedBox(width: 8),
                     TextButton.icon(
                       onPressed: _showRedemptionDialog,
                       icon: const Icon(Icons.redeem, size: 18, color: AppTheme.emerald),
-                      label: const Text('طلب استبدال 🏆', style: TextStyle(color: AppTheme.emerald, fontWeight: FontWeight.bold, fontSize: 13)),
+                      label: const Text(
+                        'طلب استبدال 🏆',
+                        style: TextStyle(
+                          color: AppTheme.emerald,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -359,18 +285,22 @@ class _MissionsScreenState extends State<MissionsScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppTheme.cardBg(context),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: Colors.red.shade100),
+                      border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
                     ),
                     child: Column(
                       children: [
-                        const Icon(Icons.error_outline, size: 44, color: Colors.redAccent),
+                        const Icon(Icons.error_outline, size: 44, color: AppTheme.coral),
                         const SizedBox(height: 12),
                         Text(
                           _errorMessage!,
                           textAlign: TextAlign.center,
-                          style: const TextStyle(fontSize: 13, color: AppTheme.navy, fontWeight: FontWeight.bold),
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: AppTheme.titleColor(context),
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
@@ -390,27 +320,27 @@ class _MissionsScreenState extends State<MissionsScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(28),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppTheme.cardBg(context),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppTheme.cardBorder),
+                      border: Border.all(color: AppTheme.borderColor(context)),
                     ),
-                    child: const Column(
+                    child: Column(
                       children: [
-                        Text('🎉', style: TextStyle(fontSize: 40)),
-                        SizedBox(height: 12),
+                        const Text('🎉', style: TextStyle(fontSize: 40)),
+                        const SizedBox(height: 12),
                         Text(
                           'لا توجد مهام حالية مخصصة لك',
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
-                            color: AppTheme.navy,
+                            color: AppTheme.titleColor(context),
                           ),
                         ),
-                        SizedBox(height: 4),
+                        const SizedBox(height: 4),
                         Text(
                           'اطلب من بابا أو ماما إضافة مهمة منزلية جديدة لتحصل على مكافأة في كارتك!',
                           textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: AppTheme.textMuted),
+                          style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
                         ),
                       ],
                     ),
@@ -430,22 +360,27 @@ class _MissionsScreenState extends State<MissionsScreen> {
 
                       switch (m.status) {
                         case 'approved':
-                          badgeColor = AppTheme.emerald.withOpacity(0.15);
-                          textColor = AppTheme.emeraldDark;
-                          statusText = m.isRedemption ? 'تمت الموافقة على طلب الصرف ✅' : 'تمت الموافقة وصرف المكافأة ✅';
+                        case 'completed':
+                          badgeColor = AppTheme.emerald.withValues(alpha: 0.15);
+                          textColor = isDark ? AppTheme.emerald : AppTheme.emeraldDark;
+                          statusText = m.isRedemption
+                              ? 'تمت الموافقة على طلب الصرف ✅'
+                              : 'تمت الموافقة وصرف المكافأة ✅';
                           break;
                         case 'submitted':
-                          badgeColor = AppTheme.gold.withOpacity(0.2);
-                          textColor = Colors.amber.shade900;
-                          statusText = m.isRedemption ? 'طلب صرف قيد مراجعة الوالدين ⏳' : 'قيد مراجعة الوالدين ⏳';
+                          badgeColor = AppTheme.gold.withValues(alpha: 0.2);
+                          textColor = isDark ? AppTheme.gold : Colors.amber.shade900;
+                          statusText = m.isRedemption
+                              ? 'طلب صرف قيد مراجعة الوالدين ⏳'
+                              : 'قيد مراجعة الوالدين ⏳';
                           break;
                         case 'rejected':
-                          badgeColor = AppTheme.coral.withOpacity(0.12);
+                          badgeColor = AppTheme.coral.withValues(alpha: 0.12);
                           textColor = AppTheme.coral;
                           statusText = m.isRedemption ? 'تم رفض الطلب ❌' : 'رفضها ولي الأمر ❌';
                           break;
                         default:
-                          badgeColor = AppTheme.blue.withOpacity(0.12);
+                          badgeColor = AppTheme.blue.withValues(alpha: 0.12);
                           textColor = AppTheme.blue;
                           statusText = 'جاهزة للإنجاز 🚀';
                       }
@@ -453,38 +388,44 @@ class _MissionsScreenState extends State<MissionsScreen> {
                       return Container(
                         padding: const EdgeInsets.all(18),
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: AppTheme.cardBg(context),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: AppTheme.cardBorder),
+                          border: Border.all(color: AppTheme.borderColor(context)),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Expanded(
                                   child: Text(
                                     m.title,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontWeight: FontWeight.w800,
                                       fontSize: 15,
-                                      color: AppTheme.navy,
+                                      color: AppTheme.titleColor(context),
                                     ),
                                   ),
                                 ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                  decoration: BoxDecoration(
-                                    color: badgeColor,
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Text(
-                                    statusText,
-                                    style: TextStyle(
-                                      fontSize: 10,
-                                      fontWeight: FontWeight.bold,
-                                      color: textColor,
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                    decoration: BoxDecoration(
+                                      color: badgeColor,
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: Text(
+                                      statusText,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: textColor,
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -494,7 +435,10 @@ class _MissionsScreenState extends State<MissionsScreen> {
                               const SizedBox(height: 6),
                               Text(
                                 m.description,
-                                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.subtitleColor(context),
+                                ),
                               ),
                             ],
                             if (m.isRejected && (_reviewNotes[m.id] ?? '').isNotEmpty) ...[
@@ -506,47 +450,53 @@ class _MissionsScreenState extends State<MissionsScreen> {
                             ],
                             const SizedBox(height: 14),
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Row(
-                                  children: [
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                                      decoration: BoxDecoration(
-                                        color: (m.isRedemption ? AppTheme.coral : AppTheme.emerald).withOpacity(0.1),
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        // Redemptions are deducted from the balance, chores pay a reward
-                                        '${m.isRedemption ? '-' : '+'}${m.rewardAmount.toStringAsFixed(2)} ج.م',
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w900,
-                                          fontSize: 13,
-                                          color: m.isRedemption ? AppTheme.coral : AppTheme.emeraldDark,
-                                        ),
-                                      ),
-                                    ),
-                                    if (m.rewardXp > 0) ...[
-                                      const SizedBox(width: 8),
+                                Expanded(
+                                  child: Wrap(
+                                    spacing: 8,
+                                    runSpacing: 6,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
+                                    children: [
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                         decoration: BoxDecoration(
-                                          color: AppTheme.gold.withOpacity(0.2),
+                                          color: (m.isRedemption ? AppTheme.coral : AppTheme.emerald)
+                                              .withValues(alpha: 0.12),
                                           borderRadius: BorderRadius.circular(8),
                                         ),
                                         child: Text(
-                                          '+${m.rewardXp} XP ⭐',
+                                          // Redemptions are deducted from the balance, chores pay a reward
+                                          '${m.isRedemption ? '-' : '+'}${m.rewardAmount.toStringAsFixed(2)} ج.م',
                                           style: TextStyle(
-                                            fontWeight: FontWeight.w800,
-                                            fontSize: 12,
-                                            color: Colors.amber.shade900,
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 13,
+                                            color: m.isRedemption
+                                                ? AppTheme.coral
+                                                : (isDark ? AppTheme.emerald : AppTheme.emeraldDark),
                                           ),
                                         ),
                                       ),
+                                      if (m.rewardXp > 0)
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                                          decoration: BoxDecoration(
+                                            color: AppTheme.gold.withValues(alpha: 0.2),
+                                            borderRadius: BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            '+${m.rewardXp} XP ⭐',
+                                            style: TextStyle(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 12,
+                                              color: isDark ? AppTheme.gold : Colors.amber.shade900,
+                                            ),
+                                          ),
+                                        ),
                                     ],
-                                  ],
+                                  ),
                                 ),
-                                if (m.status == 'pending' && m.isChore)
+                                if (m.status == 'pending' && m.isChore) ...[
+                                  const SizedBox(width: 8),
                                   ElevatedButton(
                                     onPressed: () => _submitMission(index),
                                     style: ElevatedButton.styleFrom(
@@ -558,6 +508,7 @@ class _MissionsScreenState extends State<MissionsScreen> {
                                     ),
                                     child: const Text('أنجزت المهمة ✅', style: TextStyle(fontSize: 12)),
                                   ),
+                                ],
                               ],
                             ),
                           ],
@@ -569,6 +520,189 @@ class _MissionsScreenState extends State<MissionsScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Reward redemption dialog. Owns its controllers so they are safely disposed on every dismissal path.
+class _RedemptionDialog extends StatefulWidget {
+  final VoidCallback onRedeemed;
+
+  const _RedemptionDialog({required this.onRedeemed});
+
+  @override
+  State<_RedemptionDialog> createState() => _RedemptionDialogState();
+}
+
+class _RedemptionDialogState extends State<_RedemptionDialog> {
+  final TextEditingController _titleController = TextEditingController();
+  final TextEditingController _amountController = TextEditingController(text: '50.00');
+  String _selectedCategory = 'Entertainment';
+  bool _isSubmitting = false;
+  String? _dialogError;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final title = _titleController.text.trim();
+    if (title.isEmpty) {
+      setState(() => _dialogError = 'يرجى إدخال اسم المكافأة');
+      return;
+    }
+    final normalizedAmt = normalizeArabicDigits(_amountController.text.trim());
+    final amt = double.tryParse(normalizedAmt);
+    if (amt == null || amt <= 0) {
+      setState(() => _dialogError = 'يرجى إدخال مبلغ صحيح');
+      return;
+    }
+
+    setState(() {
+      _isSubmitting = true;
+      _dialogError = null;
+    });
+
+    try {
+      await ApiClient().post(
+        ApiConfig.missionsRedeem,
+        data: {
+          'title': title,
+          'reward': amt,
+          'category': _selectedCategory,
+          'icon': '🏆',
+        },
+      );
+
+      widget.onRedeemed();
+      if (!mounted) return;
+      Navigator.pop(context, true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _dialogError = ApiErrorHandler.getErrorMessage(e);
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            const Text('🏆 ', style: TextStyle(fontSize: 22)),
+            Expanded(
+              child: Text(
+                'طلب استبدال مكافأة',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.titleColor(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'اطلب من ولي الأمر مكافأة أو هدية مقابل خصم قيمتها من رصيد محفظتك:',
+                style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
+              ),
+              const SizedBox(height: 14),
+              if (_dialogError != null)
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  margin: const EdgeInsets.only(bottom: 10),
+                  decoration: BoxDecoration(
+                    color: AppTheme.coral.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    _dialogError!,
+                    style: const TextStyle(
+                      color: AppTheme.coral,
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              TextField(
+                controller: _titleController,
+                decoration: InputDecoration(
+                  labelText: 'عنوان المكافأة (مثال: شراء قصة، لعبة)',
+                  prefixIcon: Icon(Icons.card_giftcard, color: AppTheme.titleColor(context)),
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _amountController,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'القيمة (جنيه مصري)',
+                  prefixIcon: Icon(Icons.monetization_on_outlined, color: AppTheme.emerald),
+                  suffixText: 'ج.م',
+                ),
+              ),
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                value: _selectedCategory,
+                isExpanded: true,
+                decoration: InputDecoration(
+                  labelText: 'فئة الطلب',
+                  prefixIcon: Icon(Icons.category, color: AppTheme.titleColor(context)),
+                ),
+                items: _redemptionCategories
+                    .map(
+                      (c) => DropdownMenuItem<String>(
+                        value: c['id'],
+                        child: Text(
+                          c['label']!,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                    .toList(),
+                onChanged: _isSubmitting
+                    ? null
+                    : (val) {
+                        if (val != null) setState(() => _selectedCategory = val);
+                      },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: _isSubmitting ? null : () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: _isSubmitting ? null : _submit,
+            style: ElevatedButton.styleFrom(backgroundColor: AppTheme.emerald),
+            child: _isSubmitting
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                  )
+                : const Text('إرسال الطلب'),
+          ),
+        ],
       ),
     );
   }
@@ -647,9 +781,9 @@ class _SubmitMissionDialogState extends State<_SubmitMissionDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
+              Text(
                 'اكتب رسالة أو إثبات لبابا وماما بأنك أنجزت المهمة:',
-                style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+                style: TextStyle(fontSize: 12, color: AppTheme.subtitleColor(context)),
               ),
               const SizedBox(height: 10),
               TextField(

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:dio/dio.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'api_client.dart';
+import 'notification_service.dart';
 import 'secure_storage.dart';
 import 'error_handler.dart';
 import '../config/api_config.dart';
@@ -187,6 +188,7 @@ class AuthState extends ChangeNotifier {
       // Verify token with backend
       try {
         final response = await _api.get(ApiConfig.currentUser).timeout(const Duration(seconds: 4));
+        if (generation != _authGeneration || _disposed) return;
         if (response.data != null && response.data is Map) {
           _user = Map<String, dynamic>.from(response.data);
 
@@ -198,6 +200,7 @@ class AuthState extends ChangeNotifier {
             _role = savedRole;
           }
 
+          if (generation != _authGeneration || _disposed) return;
           _status = AuthStatus.authenticated;
           _isServerVerified = true;
         } else {
@@ -205,12 +208,14 @@ class AuthState extends ChangeNotifier {
           _status = AuthStatus.authenticated;
         }
       } on DioException catch (dioErr) {
+        if (generation != _authGeneration || _disposed) return;
         final statusCode = dioErr.response?.statusCode;
         // Only clear session if token is explicitly rejected (401 Unauthorized / 403 Forbidden with invalid token)
         if (statusCode == 401 || statusCode == 403) {
           try {
             await _storage.clearSession();
           } catch (_) {}
+          if (generation != _authGeneration || _disposed) return;
           _user = null;
           _role = null;
           _status = AuthStatus.unauthenticated;
@@ -223,6 +228,7 @@ class AuthState extends ChangeNotifier {
           _scheduleProfileRecovery(generation);
         }
       } catch (generalErr) {
+        if (generation != _authGeneration || _disposed) return;
         // Timeout or non-auth exception: preserve session if token exists
         _status = AuthStatus.authenticated;
         if (savedRole != null && savedRole.isNotEmpty) {
@@ -850,8 +856,18 @@ class AuthState extends ChangeNotifier {
 
   Future<void> logout() async {
     _authGeneration++;
+    // Best-effort server-side JWT revocation (bumps token_version) before clearing local storage
+    try {
+      final token = await _storage.getToken();
+      if (token != null && token.isNotEmpty) {
+        await _api.post(ApiConfig.logout).timeout(const Duration(seconds: 2));
+      }
+    } catch (_) {}
     try {
       await _storage.clearSession();
+    } catch (_) {}
+    try {
+      await NotificationService().clearSession();
     } catch (_) {}
     _user = null;
     _role = null;

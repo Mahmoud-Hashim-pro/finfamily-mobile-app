@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../config/theme.dart';
 import '../../config/api_config.dart';
 import '../../core/api_client.dart';
@@ -63,6 +64,42 @@ String approvalApproveLabel(ApprovalItem item) {
   return 'موافقة على الشراء';
 }
 
+String _translatePurchaseCategory(String raw) {
+  switch (raw.trim().toLowerCase()) {
+    case 'food':
+      return 'مطاعم ووجبات';
+    case 'groceries':
+      return 'بقالة وسوبرماركت';
+    case 'entertainment':
+      return 'ترفيه وسينما';
+    case 'education':
+    case 'learning':
+      return 'تعليم ودورات';
+    case 'school':
+      return 'أدوات مدرسية';
+    case 'sports':
+      return 'رياضة ونشاط';
+    case 'shopping':
+      return 'تسوق ومشتريات';
+    case 'gaming':
+      return 'ألعاب إلكترونية';
+    case 'electronics':
+      return 'إلكترونيات';
+    case 'toys':
+      return 'ألعاب ودمى';
+    case 'books':
+      return 'كتب ومكتبات';
+    case 'home':
+      return 'المنزل';
+    case 'sweets & snacks':
+      return 'حلويات وتسالي';
+    case 'other':
+      return 'أخرى';
+    default:
+      return raw;
+  }
+}
+
 class ApprovalsScreen extends StatefulWidget {
   const ApprovalsScreen({super.key, this.refreshSignal});
 
@@ -98,6 +135,39 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   void dispose() {
     widget.refreshSignal?.removeListener(_handleRefresh);
     super.dispose();
+  }
+
+  Future<void> _openProofUrl(String rawUrl) async {
+    final uri = Uri.tryParse(rawUrl.trim());
+    if (uri == null || (uri.scheme != 'https' && uri.scheme != 'http')) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('رابط الإثبات غير صالح للفتح'),
+          backgroundColor: AppTheme.coral,
+        ),
+      );
+      return;
+    }
+    try {
+      final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!launched && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تعذر فتح رابط الإثبات في المتصفح'),
+            backgroundColor: AppTheme.coral,
+          ),
+        );
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تعذر فتح رابط الإثبات'),
+          backgroundColor: AppTheme.coral,
+        ),
+      );
+    }
   }
 
   Future<void> _loadApprovals() async {
@@ -176,7 +246,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
 
             String desc = '';
             if (category != null && category.toString().isNotEmpty) {
-              desc = 'التصنيف: $category';
+              desc = 'التصنيف: ${_translatePurchaseCategory(category.toString())}';
             }
             if (location != null && location.toString().isNotEmpty) {
               desc = desc.isNotEmpty ? '$desc | $location' : location.toString();
@@ -228,7 +298,23 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     }
   }
 
-  Future<void> _handleAction(ApprovalItem item, bool isApproved) async {
+  Future<void> _onRejectPressed(ApprovalItem item) async {
+    if (_inFlight.contains(item.actionKey)) return;
+    if (item.type == ApprovalType.cardPurchase) {
+      await _handleAction(item, false);
+      return;
+    }
+
+    // For missions/redemptions, allow parent to enter an optional rejection note (1 tap to confirm if blank)
+    final note = await showDialog<String>(
+      context: context,
+      builder: (_) => _RejectMissionNoteDialog(title: item.title),
+    );
+    if (note == null || !mounted) return; // Cancelled
+    await _handleAction(item, false, customNote: note);
+  }
+
+  Future<void> _handleAction(ApprovalItem item, bool isApproved, {String? customNote}) async {
     // In-flight guard: a double tap (or Approve then Reject) must not send a second review
     final key = item.actionKey;
     if (_inFlight.contains(key)) return;
@@ -237,17 +323,20 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
     try {
       if (item.type == ApprovalType.cardPurchase) {
         await ApiClient().post(
-          '/card/purchases/${item.id}/review',
+          ApiConfig.cardPurchaseReview(item.id),
           data: {
             'decision': isApproved ? 'approve' : 'reject',
           },
         );
       } else {
+        final trimmedNote = customNote?.trim() ?? '';
         await ApiClient().post(
-          '/missions/${item.id}/review',
+          ApiConfig.missionReview(item.id),
           data: {
             'decision': isApproved ? 'approve' : 'reject',
-            'note': isApproved ? 'تمت الموافقة من ولي الأمر' : 'تم الرفض من ولي الأمر',
+            'note': isApproved
+                ? 'تمت الموافقة من ولي الأمر'
+                : (trimmedNote.isNotEmpty ? trimmedNote : 'تم الرفض من ولي الأمر'),
           },
         );
       }
@@ -321,9 +410,10 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
   @override
   Widget build(BuildContext context) {
     final filteredList = _filteredApprovals;
+    final isDark = AppTheme.isDark(context);
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('الموافقات والمهام (Approvals)'),
         actions: [
@@ -340,7 +430,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         onPressed: () {
           CreateChoreDialog.show(context, onChoreCreated: _loadApprovals);
         },
-        backgroundColor: AppTheme.navy,
+        backgroundColor: isDark ? AppTheme.emerald : AppTheme.navy,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add),
         label: const Text('مهمة جديدة 🧹'),
@@ -348,7 +438,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
       body: SafeArea(
         child: RefreshIndicator(
           onRefresh: _loadApprovals,
-          color: AppTheme.navy,
+          color: isDark ? AppTheme.emerald : AppTheme.navy,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
             child: Column(
@@ -357,18 +447,22 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    const Text(
-                      'الطلبات بانتظار موافقتك:',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.navy,
+                    Expanded(
+                      child: Text(
+                        'الطلبات بانتظار موافقتك:',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.titleColor(context),
+                        ),
                       ),
                     ),
                     Container(
                       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        color: AppTheme.coral.withOpacity(0.12),
+                        color: AppTheme.coral.withValues(alpha: 0.14),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -411,9 +505,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      color: AppTheme.coral.withOpacity(0.1),
+                      color: AppTheme.coral.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.coral.withOpacity(0.3)),
+                      border: Border.all(color: AppTheme.coral.withValues(alpha: 0.3)),
                     ),
                     child: Row(
                       children: [
@@ -437,7 +531,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
 
                 Expanded(
                   child: _isLoading
-                      ? _scrollableState(const CircularProgressIndicator(color: AppTheme.navy))
+                      ? _scrollableState(
+                          CircularProgressIndicator(color: isDark ? AppTheme.emerald : AppTheme.navy),
+                        )
                       : _errorMessage != null
                           ? _scrollableState(
                               Column(
@@ -473,7 +569,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                         height: 80,
                                         decoration: BoxDecoration(
                                           shape: BoxShape.circle,
-                                          color: AppTheme.emerald.withOpacity(0.1),
+                                          color: AppTheme.emerald.withValues(alpha: 0.12),
                                         ),
                                         child: const Center(
                                           child: Icon(Icons.done_all, size: 40, color: AppTheme.emerald),
@@ -484,10 +580,10 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                         _partialWarning == null
                                             ? 'رائع! لا توجد طلبات معلقة'
                                             : 'لا توجد طلبات أخرى ظاهرة حالياً',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 17,
                                           fontWeight: FontWeight.bold,
-                                          color: AppTheme.navy,
+                                          color: AppTheme.titleColor(context),
                                         ),
                                       ),
                                       const SizedBox(height: 6),
@@ -496,9 +592,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                             ? 'كل طلبات ومهام أطفالك ومشترياتهم تمت مراجعتها بالكامل.'
                                             : 'تعذر تحميل جزء من الطلبات، اسحب للأسفل أو اضغط إعادة المحاولة.',
                                         textAlign: TextAlign.center,
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 13,
-                                          color: AppTheme.textSecondary,
+                                          color: AppTheme.subtitleColor(context),
                                         ),
                                       ),
                                     ],
@@ -519,12 +615,12 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                     return Container(
                                       padding: const EdgeInsets.all(18),
                                       decoration: BoxDecoration(
-                                        color: Colors.white,
+                                        color: AppTheme.cardBg(context),
                                         borderRadius: BorderRadius.circular(20),
-                                        border: Border.all(color: AppTheme.cardBorder),
+                                        border: Border.all(color: AppTheme.borderColor(context)),
                                         boxShadow: [
                                           BoxShadow(
-                                            color: Colors.black.withOpacity(0.03),
+                                            color: Colors.black.withValues(alpha: 0.03),
                                             blurRadius: 10,
                                             offset: const Offset(0, 4),
                                           ),
@@ -548,10 +644,10 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                                       child: Text(
                                                         item.childName,
                                                         overflow: TextOverflow.ellipsis,
-                                                        style: const TextStyle(
+                                                        style: TextStyle(
                                                           fontWeight: FontWeight.bold,
                                                           fontSize: 14,
-                                                          color: AppTheme.navy,
+                                                          color: AppTheme.titleColor(context),
                                                         ),
                                                       ),
                                                     ),
@@ -560,10 +656,10 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                                       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                                       decoration: BoxDecoration(
                                                         color: isChore
-                                                            ? AppTheme.gold.withOpacity(0.2)
+                                                            ? AppTheme.gold.withValues(alpha: 0.2)
                                                             : isRedemption
-                                                                ? AppTheme.coral.withOpacity(0.12)
-                                                                : AppTheme.navy.withOpacity(0.1),
+                                                                ? AppTheme.coral.withValues(alpha: 0.14)
+                                                                : AppTheme.navy.withValues(alpha: 0.14),
                                                         borderRadius: BorderRadius.circular(6),
                                                       ),
                                                       child: Text(
@@ -577,19 +673,20 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                                               ? Colors.orange.shade800
                                                               : isRedemption
                                                                   ? AppTheme.coral
-                                                                  : AppTheme.navy,
+                                                                  : (isDark ? AppTheme.blue : AppTheme.navy),
                                                         ),
                                                       ),
                                                     ),
                                                   ],
                                                 ),
                                               ),
+                                              const SizedBox(width: 8),
                                               Container(
                                                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                                                 decoration: BoxDecoration(
                                                   color: isChore
-                                                      ? AppTheme.emerald.withOpacity(0.12)
-                                                      : AppTheme.coral.withOpacity(0.12),
+                                                      ? AppTheme.emerald.withValues(alpha: 0.14)
+                                                      : AppTheme.coral.withValues(alpha: 0.14),
                                                   borderRadius: BorderRadius.circular(8),
                                                 ),
                                                 child: Text(
@@ -606,17 +703,18 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                           const SizedBox(height: 10),
                                           Text(
                                             item.title,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontWeight: FontWeight.w800,
                                               fontSize: 15,
+                                              color: AppTheme.titleColor(context),
                                             ),
                                           ),
                                           if (item.description.isNotEmpty) ...[
                                             const SizedBox(height: 4),
                                             Text(
                                               item.description,
-                                              style: const TextStyle(
-                                                color: AppTheme.textSecondary,
+                                              style: TextStyle(
+                                                color: AppTheme.subtitleColor(context),
                                                 fontSize: 12,
                                               ),
                                             ),
@@ -639,9 +737,9 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                               width: double.infinity,
                                               padding: const EdgeInsets.all(10),
                                               decoration: BoxDecoration(
-                                                color: AppTheme.backgroundLight,
+                                                color: AppTheme.scaffoldBg(context),
                                                 borderRadius: BorderRadius.circular(10),
-                                                border: Border.all(color: AppTheme.cardBorder),
+                                                border: Border.all(color: AppTheme.borderColor(context)),
                                               ),
                                               child: Row(
                                                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -655,21 +753,38 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                                         if (item.proofText != null && item.proofText!.isNotEmpty)
                                                           Text(
                                                             'إثبات الطفل: ${item.proofText!}',
-                                                            style: const TextStyle(
-                                                              fontSize: 11,
-                                                              color: AppTheme.navy,
+                                                            style: TextStyle(
+                                                              fontSize: 11.5,
+                                                              color: AppTheme.titleColor(context),
                                                               fontWeight: FontWeight.w500,
                                                             ),
                                                           ),
-                                                        if (item.proofUrl != null && item.proofUrl!.isNotEmpty)
-                                                          SelectableText(
-                                                            'رابط الإثبات: ${item.proofUrl!}',
-                                                            style: const TextStyle(
-                                                              fontSize: 11,
-                                                              color: AppTheme.navy,
-                                                              fontWeight: FontWeight.w500,
+                                                        if (item.proofUrl != null && item.proofUrl!.isNotEmpty) ...[
+                                                          if (item.proofText != null && item.proofText!.isNotEmpty)
+                                                            const SizedBox(height: 4),
+                                                          InkWell(
+                                                            onTap: () => _openProofUrl(item.proofUrl!),
+                                                            child: Row(
+                                                              children: [
+                                                                const Icon(Icons.open_in_new, size: 14, color: AppTheme.blue),
+                                                                const SizedBox(width: 4),
+                                                                Expanded(
+                                                                  child: Text(
+                                                                    'فتح رابط الإثبات: ${item.proofUrl!}',
+                                                                    maxLines: 2,
+                                                                    overflow: TextOverflow.ellipsis,
+                                                                    style: const TextStyle(
+                                                                      fontSize: 11.5,
+                                                                      color: AppTheme.blue,
+                                                                      fontWeight: FontWeight.w600,
+                                                                      decoration: TextDecoration.underline,
+                                                                    ),
+                                                                  ),
+                                                                ),
+                                                              ],
                                                             ),
                                                           ),
+                                                        ],
                                                       ],
                                                     ),
                                                   ),
@@ -682,7 +797,7 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
                                             children: [
                                               Expanded(
                                                 child: OutlinedButton.icon(
-                                                  onPressed: busy ? null : () => _handleAction(item, false),
+                                                  onPressed: busy ? null : () => _onRejectPressed(item),
                                                   style: OutlinedButton.styleFrom(
                                                     foregroundColor: AppTheme.coral,
                                                     side: const BorderSide(color: AppTheme.coral),
@@ -744,15 +859,78 @@ class _ApprovalsScreenState extends State<ApprovalsScreen> {
         }
       },
       selectedColor: AppTheme.navy,
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.cardBg(context),
       labelStyle: TextStyle(
         fontSize: 12,
         fontWeight: FontWeight.bold,
-        color: isSelected ? Colors.white : AppTheme.textSecondary,
+        color: isSelected ? Colors.white : AppTheme.subtitleColor(context),
       ),
       side: BorderSide(
-        color: isSelected ? AppTheme.navy : AppTheme.cardBorder,
+        color: isSelected ? AppTheme.navy : AppTheme.borderColor(context),
       ),
+    );
+  }
+}
+
+class _RejectMissionNoteDialog extends StatefulWidget {
+  final String title;
+
+  const _RejectMissionNoteDialog({required this.title});
+
+  @override
+  State<_RejectMissionNoteDialog> createState() => _RejectMissionNoteDialogState();
+}
+
+class _RejectMissionNoteDialogState extends State<_RejectMissionNoteDialog> {
+  final _noteController = TextEditingController();
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: const Text('رفض الطلب', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'هل تريد رفض "${widget.title}"؟ يمكنك إضافة ملاحظة توضيحية للطفل (اختياري):',
+              style: TextStyle(fontSize: 12.5, color: AppTheme.subtitleColor(context)),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _noteController,
+              maxLines: 2,
+              maxLength: 300,
+              decoration: InputDecoration(
+                labelText: 'سبب الرفض أو ملاحظة للطفل (اختياري)',
+                hintText: 'مثلاً: يرجى ترتيب المكتب أيضاً',
+                filled: true,
+                fillColor: AppTheme.scaffoldBg(context),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('إلغاء'),
+        ),
+        ElevatedButton(
+          onPressed: () => Navigator.pop(context, _noteController.text.trim()),
+          style: ElevatedButton.styleFrom(backgroundColor: AppTheme.coral),
+          child: const Text('تأكيد الرفض', style: TextStyle(color: Colors.white)),
+        ),
+      ],
     );
   }
 }

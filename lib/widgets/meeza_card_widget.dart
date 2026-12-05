@@ -7,13 +7,34 @@ class MeezaCardWidget extends StatefulWidget {
   final CardModel card;
   final VoidCallback? onFreezeToggle;
   final bool showControls;
+  final String cardTheme;
 
   const MeezaCardWidget({
     super.key,
     required this.card,
     this.onFreezeToggle,
     this.showControls = false,
+    this.cardTheme = 'blue',
   });
+
+  /// Returns the gradient palette for each backend card theme (`blue`, `purple`, `green`, `gold`, `pink`, `dark`).
+  static List<Color> gradientForTheme(String theme) {
+    switch (theme.trim().toLowerCase()) {
+      case 'purple':
+        return const [Color(0xFF4C1D95), Color(0xFF7C3AED), Color(0xFFC026D3)];
+      case 'green':
+        return const [Color(0xFF064E3B), Color(0xFF059669), Color(0xFF10B981)];
+      case 'gold':
+        return const [Color(0xFF78350F), Color(0xFFD97706), Color(0xFFF59E0B)];
+      case 'pink':
+        return const [Color(0xFF831843), Color(0xFFDB2777), Color(0xFFF472B6)];
+      case 'dark':
+        return const [Color(0xFF0F172A), Color(0xFF1E293B), Color(0xFF334155)];
+      case 'blue':
+      default:
+        return const [Color(0xFF0F2D52), Color(0xFF1E40AF), Color(0xFF0D9488)];
+    }
+  }
 
   @override
   State<MeezaCardWidget> createState() => _MeezaCardWidgetState();
@@ -85,8 +106,11 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
         ),
         if (widget.showControls) ...[
           const SizedBox(height: 16),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 8,
             children: [
               TextButton.icon(
                 onPressed: _flipCard,
@@ -96,11 +120,9 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
               ),
-              const SizedBox(width: 12),
               if (widget.card.isDeactivated)
                 Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.black26,
                     borderRadius: BorderRadius.circular(10),
@@ -110,9 +132,13 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
                     children: [
                       Icon(Icons.block, size: 18, color: Colors.white70),
                       SizedBox(width: 6),
-                      Text(
-                        'الكارت ملغي نهائياً',
-                        style: TextStyle(color: Colors.white70),
+                      Flexible(
+                        child: Text(
+                          'الكارت ملغي نهائياً',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: Colors.white70),
+                        ),
                       ),
                     ],
                   ),
@@ -124,8 +150,7 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
                     backgroundColor: widget.card.isFrozen
                         ? AppTheme.emerald
                         : AppTheme.coral,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
                   ),
                   icon: Icon(
                     widget.card.isFrozen ? Icons.lock_open : Icons.lock,
@@ -146,6 +171,7 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
     // A deactivated card must never look usable, whatever the value of showControls
     final isDeactivated = widget.card.isDeactivated;
     final isInactive = widget.card.isFrozen || isDeactivated;
+    final themeGradient = MeezaCardWidget.gradientForTheme(widget.cardTheme);
 
     return Container(
       width: double.infinity,
@@ -157,13 +183,13 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: isInactive
-              ? [const Color(0xFF475569), const Color(0xFF1E293B)]
-              : [const Color(0xFF0F2D52), const Color(0xFF1E40AF), const Color(0xFF0D9488)],
+              ? const [Color(0xFF475569), Color(0xFF1E293B)]
+              : themeGradient,
         ),
         boxShadow: [
           BoxShadow(
-            color: (isInactive ? Colors.black : const Color(0xFF0F2D52))
-                .withOpacity(0.35),
+            color: (isInactive ? Colors.black : themeGradient.first)
+                .withValues(alpha: 0.35),
             blurRadius: 18,
             offset: const Offset(0, 10),
           ),
@@ -178,7 +204,7 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
             child: Icon(
               Icons.credit_card,
               size: 160,
-              color: Colors.white.withOpacity(0.04),
+              color: Colors.white.withValues(alpha: 0.05),
             ),
           ),
 
@@ -192,6 +218,7 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Container(
                         padding: const EdgeInsets.symmetric(
@@ -254,6 +281,7 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
                         borderRadius: BorderRadius.circular(20),
                       ),
                       child: const Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
                           Icon(Icons.lock, size: 12, color: Colors.white),
                           SizedBox(width: 4),
@@ -299,17 +327,27 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
                 ],
               ),
 
-              // Card Number
-              Text(
-                widget.card.cardNumber.isNotEmpty
-                    ? widget.card.cardNumber
-                    : '•••• •••• •••• ••••',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 20,
-                  letterSpacing: 2.2,
-                  fontFamily: 'monospace',
-                  fontWeight: FontWeight.bold,
+              // Card Number (LTR so digit groups never reverse in Arabic RTL)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      widget.card.cardNumber.isNotEmpty
+                          ? widget.card.cardNumber
+                          : '•••• •••• •••• ••••',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        letterSpacing: 2.2,
+                        fontFamily: 'monospace',
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
               ),
 
@@ -342,7 +380,7 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
                   ),
                   const SizedBox(width: 12),
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       const Text(
                         'صالح حتى',
@@ -384,7 +422,7 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.35),
+            color: Colors.black.withValues(alpha: 0.35),
             blurRadius: 18,
             offset: const Offset(0, 10),
           ),
@@ -399,70 +437,78 @@ class _MeezaCardWidgetState extends State<MeezaCardWidget>
             height: 40,
             color: Colors.black87,
           ),
-          const SizedBox(height: 20),
+          const SizedBox(height: 18),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Signature / CVV bar
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 4,
-                      child: Container(
-                        height: 34,
-                        color: Colors.white70,
-                        alignment: Alignment.centerLeft,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: const Text(
-                          'AUTHORIZED SIGNATURE',
-                          style: TextStyle(fontSize: 8, color: Colors.black54),
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 1,
-                      child: Container(
-                        height: 34,
-                        color: Colors.white,
-                        alignment: Alignment.center,
-                        child: const Text(
-                          '•••',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
-                            color: Colors.black,
+                // Signature / CVV bar (LTR strip for realistic card layout)
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 4,
+                        child: Container(
+                          height: 34,
+                          color: Colors.white70,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          child: const Text(
+                            'AUTHORIZED SIGNATURE',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 8, color: Colors.black54),
                           ),
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 8, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: Colors.amber.withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'كارت محاكاة رقمي (Simulated Virtual Card)',
-                        style: TextStyle(
-                          color: Colors.amber,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        flex: 1,
+                        child: Container(
+                          height: 34,
+                          color: Colors.white,
+                          alignment: Alignment.center,
+                          child: const Text(
+                            '•••',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                              color: Colors.black,
+                            ),
+                          ),
                         ),
                       ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                  ],
+                    child: const Text(
+                      'كارت محاكاة رقمي (Simulated Virtual Card)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: Colors.amber,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 8),
                 const Text(
                   'كارت محاكاة تعليمي مخصص للتدريب المالي للأطفال ولا يُستخدم في المعاملات البنكية الحقيقية.',
+                  textAlign: TextAlign.start,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     color: Colors.white54,
                     fontSize: 9,

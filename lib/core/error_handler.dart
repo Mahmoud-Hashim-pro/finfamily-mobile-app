@@ -113,9 +113,18 @@ class ApiErrorHandler {
       return 'انتهت صلاحية الجلسة، يرجى تسجيل الدخول مجدداً';
     }
     if (lower.contains('invalid credentials') ||
+        lower.contains('invalid admin credentials') ||
         lower.contains('incorrect email or password') ||
         lower.contains('invalid email or password')) {
       return 'البريد الإلكتروني أو كلمة المرور غير صحيحة';
+    }
+    if (lower.contains('incorrect current password') ||
+        lower.contains('incorrect password') ||
+        lower.contains('invalid password confirmation')) {
+      return 'كلمة المرور غير صحيحة';
+    }
+    if (lower.contains('account is deactivated')) {
+      return 'تم إيقاف هذا الحساب من قِبل الإدارة، يرجى التواصل مع الدعم الفني';
     }
     if (lower.contains('email already registered')) return 'هذا البريد الإلكتروني مسجل بالفعل';
     if (lower.contains('admin email reserved')) return 'هذا البريد الإلكتروني مخصص لإدارة المنصة';
@@ -123,7 +132,11 @@ class ApiErrorHandler {
     if (lower.contains('family not found') || lower.contains('family code not found')) {
       return 'كود العائلة غير صحيح أو غير مسجل';
     }
-    if (lower.contains('too many attempts') || lower.contains('too many failed authentication code attempts')) {
+    if (lower.contains('too many attempts') ||
+        lower.contains('too many failed login attempts') ||
+        lower.contains('too many failed recovery code attempts') ||
+        lower.contains('too many failed authentication code attempts') ||
+        lower.contains('temporarily locked')) {
       return 'تم حظر المحاولات مؤقتاً بسبب تكرار الخطأ، يرجى الانتظار والمحاولة لاحقاً';
     }
     if (lower.contains('mfa verification required') ||
@@ -134,12 +147,31 @@ class ApiErrorHandler {
     if (lower.contains('invalid or already-used recovery code')) {
       return 'رمز الاسترداد غير صحيح أو تم استخدامه مسبقاً';
     }
+    if (lower.contains('frozen by an administrator')) {
+      return 'تم تجميد هذا الكارت من قِبل الإدارة ولا يمكن إلغاء تجميده إلا عبر الدعم الفني';
+    }
     if (lower.contains('card is frozen')) return 'هذا الكارت مجمّد حالياً';
-    if (lower.contains('card is deactivated')) return 'هذا الكارت ملغى نهائياً';
-    if (lower.contains('insufficient balance') || lower.contains('not enough balance')) {
+    if (lower.contains('card is deactivated') || lower.contains('permanently deactivated card')) {
+      return 'هذا الكارت ملغى نهائياً';
+    }
+    if (lower.contains('is a blocked category')) {
+      return 'هذه الفئة محظورة حالياً من إعدادات حدود الصرف لولي الأمر';
+    }
+    if (lower.contains('insufficient balance') ||
+        lower.contains('not enough balance') ||
+        lower.contains("doesn't have enough balance")) {
       return 'الرصيد المتاح غير كافٍ لإتمام العملية';
     }
     if (lower.contains('spending limit exceeded')) return 'تم تجاوز حد الصرف المسموح به';
+    if (lower.contains('already reviewed') || lower.contains('already submitted')) {
+      return 'تمت معالجة هذا الطلب مسبقاً';
+    }
+    if (lower.contains('payload too large')) {
+      return 'حجم الرسالة أو المحادثة كبير جداً، يرجى تقصيرها والمحاولة مجدداً';
+    }
+    if (lower.contains('re-authentication') || lower.contains('reauth')) {
+      return 'يلزم تأكيد هويتك مجدداً لإتمام هذه العملية الحساسة';
+    }
     if (lower.contains('deposit exceeds savings goal target') ||
         lower.contains('deposit exceeds goal target')) {
       return 'المبلغ يتجاوز المبلغ المطلوب للهدف';

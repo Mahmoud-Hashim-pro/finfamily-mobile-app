@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../../config/api_config.dart';
 import '../../core/auth_state.dart';
 import '../../core/error_handler.dart';
 import '../../config/theme.dart';
@@ -58,6 +60,13 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     super.dispose();
+  }
+
+  Future<void> _launchExternalUrl(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri != null && await canLaunchUrl(uri)) {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    }
   }
 
   Future<void> _handleRegister() async {
@@ -154,9 +163,10 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = Provider.of<AuthState>(context);
+    final isDark = AppTheme.isDark(context);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('تسجيل حساب عائلي جديد'),
       ),
@@ -168,18 +178,18 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
+                Text(
                   'ابدأ رحلة الوعي المالي لعائلتك',
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.w800,
-                    color: AppTheme.navy,
+                    color: AppTheme.titleColor(context),
                   ),
                 ),
                 const SizedBox(height: 6),
-                const Text(
+                Text(
                   'سجل حسابك كولي أمر لتحصل على كود عائلي يربط جميع أطفالك',
-                  style: TextStyle(fontSize: 13, color: AppTheme.textSecondary),
+                  style: TextStyle(fontSize: 13, color: AppTheme.subtitleColor(context)),
                 ),
                 const SizedBox(height: 20),
 
@@ -187,31 +197,44 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
                   Container(
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF0F4F8),
+                      color: isDark
+                          ? AppTheme.surfaceDark
+                          : const Color(0xFFF0F4F8),
                       borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: AppTheme.navy.withOpacity(0.18)),
+                      border: Border.all(
+                        color: (isDark ? AppTheme.emerald : AppTheme.navy)
+                            .withValues(alpha: 0.25),
+                      ),
                     ),
                     child: Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(Icons.info_outline, color: AppTheme.navy, size: 22),
+                        Icon(
+                          Icons.info_outline,
+                          color: isDark ? AppTheme.emerald : AppTheme.navy,
+                          size: 22,
+                        ),
                         const SizedBox(width: 10),
                         Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Text(
+                              Text(
                                 'هذا الحساب غير مسجل بعد في FinFamily',
                                 style: TextStyle(
                                   fontSize: 13,
                                   fontWeight: FontWeight.w700,
-                                  color: AppTheme.navy,
+                                  color: AppTheme.titleColor(context),
                                 ),
                               ),
                               const SizedBox(height: 3),
                               Text(
                                 'تم تعبئة بريدك الإلكتروني (${widget.initialEmail!.trim()}). أكمل البيانات لإنشاء عائلتك، أو اختر التسجيل السريع بنقرة واحدة أدناه.',
-                                style: const TextStyle(fontSize: 12, color: AppTheme.textSecondary, height: 1.4),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: AppTheme.subtitleColor(context),
+                                  height: 1.4,
+                                ),
                               ),
                             ],
                           ),
@@ -248,7 +271,7 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
                   prefixIcon: Icons.email_outlined,
                   validator: (v) {
                     if (v == null || v.trim().isEmpty) return 'يرجى إدخال البريد الإلكتروني';
-                    final emailRegex = RegExp(r'^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$');
+                    final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
                     if (!emailRegex.hasMatch(v.trim())) return 'صيغة البريد الإلكتروني غير صحيحة';
                     return null;
                   },
@@ -304,12 +327,60 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
                   isLoading: auth.status == AuthStatus.loading && !_isGoogleLoading,
                   onPressed: _handleRegister,
                 ),
+                const SizedBox(height: 12),
+
+                // Privacy Policy & Terms of Service Notice
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 4,
+                  children: [
+                    Text(
+                      'بإنشاء الحساب فإنك توافق على',
+                      style: TextStyle(fontSize: 11.5, color: AppTheme.subtitleColor(context)),
+                    ),
+                    InkWell(
+                      onTap: () => _launchExternalUrl(ApiConfig.privacyPolicyUrl),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                        child: Text(
+                          'سياسة الخصوصية',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppTheme.emerald : AppTheme.navy,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'و',
+                      style: TextStyle(fontSize: 11.5, color: AppTheme.subtitleColor(context)),
+                    ),
+                    InkWell(
+                      onTap: () => _launchExternalUrl(ApiConfig.termsOfServiceUrl),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 2),
+                        child: Text(
+                          'شروط الاستخدام',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.bold,
+                            color: isDark ? AppTheme.emerald : AppTheme.navy,
+                            decoration: TextDecoration.underline,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
                 const SizedBox(height: 18),
 
                 Row(
-                  children: const [
-                    Expanded(child: Divider()),
-                    Padding(
+                  children: [
+                    Expanded(child: Divider(color: AppTheme.borderColor(context))),
+                    const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 12),
                       child: Text(
                         'أو',
@@ -319,13 +390,15 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
                         ),
                       ),
                     ),
-                    Expanded(child: Divider()),
+                    Expanded(child: Divider(color: AppTheme.borderColor(context))),
                   ],
                 ),
                 const SizedBox(height: 16),
 
                 OutlinedButton(
-                  onPressed: _isGoogleLoading ? null : _handleGoogleRegister,
+                  onPressed: (_isGoogleLoading || auth.status == AuthStatus.loading)
+                      ? null
+                      : _handleGoogleRegister,
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     side: BorderSide(
@@ -346,9 +419,9 @@ class _ParentRegisterScreenState extends State<ParentRegisterScreen> {
                             valueColor: AlwaysStoppedAnimation<Color>(AppTheme.navy),
                           ),
                         )
-                      : Row(
+                      : const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          children: const [
+                          children: [
                             GoogleIconWidget(size: 20),
                             SizedBox(width: 10),
                             Text(

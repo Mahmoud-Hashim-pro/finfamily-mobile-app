@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 import '../config/api_config.dart';
+import 'connectivity_service.dart';
 import 'secure_storage.dart';
 
 class ApiClient {
@@ -50,7 +51,17 @@ class ApiClient {
           }
           return handler.next(options);
         },
+        onResponse: (response, handler) {
+          ConnectivityService().markOnline();
+          return handler.next(response);
+        },
         onError: (DioException error, handler) async {
+          if (error.type == DioExceptionType.connectionError ||
+              error.type == DioExceptionType.connectionTimeout) {
+            ConnectivityService().markOffline();
+          } else if (error.response != null) {
+            ConnectivityService().markOnline();
+          }
           // BUG-085: Only clear session when the 401 is an actual token/session invalidation,
           // rather than an action-specific failure (e.g. wrong current password, invalid PIN, or MFA step)
           if (error.response?.statusCode == 401) {
@@ -59,7 +70,13 @@ class ApiClient {
                 path.contains('/child-login') ||
                 path.contains('/child/login') ||
                 path.contains('/mfa/verify') ||
+                path.contains('/mfa/setup') ||
+                path.contains('/mfa/disable') ||
+                path.contains('/mfa/recovery-codes/regenerate') ||
+                path.contains('/auth/reauth') ||
+                path.contains('/auth/account') ||
                 path.contains('/change-password') ||
+                path.contains('/reset-pin') ||
                 path.contains('/reset-child-pin') ||
                 path.contains('/verify-pin') ||
                 path.contains('/google');
@@ -68,16 +85,17 @@ class ApiClient {
             final detail = (responseData is Map ? responseData['detail'] : '').toString().toLowerCase();
 
             // Operation-specific validation failures must not revoke the user's active session.
-            // C13: a Google-only parent confirming MFA settings / re-auth with the wrong Google
-            // account gets a 401 'Google authentication does not match ...' / 'Invalid Google ...
-            // re-authentication token' — that is a failed identity proof, not an expired session.
-            final isOperationalFailure = detail.contains('pin') ||
-                detail.contains('password') ||
-                detail.contains('mfa') ||
-                detail.contains('recovery') ||
-                detail.contains('too many attempts') ||
-                detail.contains('google') ||
-                detail.contains('re-authentication');
+            // Note: "mfa verification required" on a protected route means a stuck mfa_pending token
+            // and MUST be cleared, so do not treat it as an operational failure.
+            final isStuckMfaPending = detail.contains('mfa verification required');
+            final isOperationalFailure = !isStuckMfaPending &&
+                (detail.contains('pin') ||
+                    detail.contains('password') ||
+                    detail.contains('mfa') ||
+                    detail.contains('recovery') ||
+                    detail.contains('too many attempts') ||
+                    detail.contains('google') ||
+                    detail.contains('re-authentication'));
 
             // A 401 for a request sent with a credential that is no longer current
             // (e.g. the user re-logged in while it was in flight) must not wipe the new session.

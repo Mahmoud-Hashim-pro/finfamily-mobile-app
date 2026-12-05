@@ -7,6 +7,7 @@ import '../../core/error_handler.dart';
 import '../../core/idempotency.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_text_field.dart';
+import '../auth/auth_input_utils.dart';
 import 'family_members_screen.dart';
 
 /// A 409 from the allowance endpoint means the idempotency key was already consumed by a committed
@@ -128,7 +129,7 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
       final idemKey = _currentAllowanceIdempotencyKey!;
 
       await ApiClient().post(
-        '/wallet/child/$_selectedChildId/allowance',
+        ApiConfig.childAllowance(_selectedChildId!),
         data: {
           'amount': amount,
           'label': note.isNotEmpty ? note : 'المصروف',
@@ -176,8 +177,10 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = AppTheme.isDark(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('إرسال المصروف (Allowance)'),
       ),
@@ -190,7 +193,7 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
             if (!_isSending) _currentAllowanceIdempotencyKey = null;
             return _loadChildren();
           },
-          color: AppTheme.navy,
+          color: isDark ? AppTheme.emerald : AppTheme.navy,
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -249,7 +252,7 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppTheme.coral.withOpacity(0.1),
+                      color: AppTheme.coral.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Column(
@@ -271,28 +274,27 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
                   Container(
                     padding: const EdgeInsets.all(24),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: AppTheme.cardBg(context),
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: AppTheme.cardBorder),
+                      border: Border.all(color: AppTheme.borderColor(context)),
                     ),
                     child: Column(
                       children: [
                         const Text('👶', style: TextStyle(fontSize: 40)),
                         const SizedBox(height: 12),
-                        const Text(
+                        Text(
                           'لا يوجد أطفال في العائلة بعد',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
-                            color: AppTheme.navy,
+                            color: AppTheme.titleColor(context),
                           ),
                         ),
                         const SizedBox(height: 6),
-                        const Text(
+                        Text(
                           'يجب إضافة طفل أولاً لتتمكن من إرسال المصروف إلى محفظته',
                           textAlign: TextAlign.center,
-                          style: TextStyle(
-                              fontSize: 13, color: AppTheme.textMuted),
+                          style: TextStyle(fontSize: 13, color: AppTheme.subtitleColor(context)),
                         ),
                         const SizedBox(height: 16),
                         ElevatedButton.icon(
@@ -302,8 +304,7 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 20, vertical: 12),
+                            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                           ),
                           onPressed: () async {
                             await Navigator.push(
@@ -321,23 +322,26 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
                     ),
                   )
                 else ...[
-                  // Child Selection
-                  const Text(
+                  // Child Selection (horizontally scrollable so 4+ children never crush or overflow)
+                  Text(
                     'اختر الطفل المستلم:',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
-                      color: AppTheme.navy,
+                      color: AppTheme.titleColor(context),
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: _children.map((c) {
-                      final childId = c['id']?.toString();
-                      final isSelected = _selectedChildId == childId;
-                      final bal = (c['balance'] as num?)?.toDouble() ?? 0.0;
-                      return Expanded(
-                        child: GestureDetector(
+                  SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: _children.map((c) {
+                        final childId = c['id']?.toString();
+                        final isSelected = _selectedChildId == childId;
+                        final bal = (c['balance'] as num?)?.toDouble() ?? 0.0;
+                        final avatar = childAvatarOf(c is Map ? c : null);
+
+                        return GestureDetector(
                           // The recipient can't change mid-send: switching retires the retained key (FF-12)
                           onTap: _isSending
                               ? null
@@ -350,37 +354,39 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
                                   }
                                 },
                           child: Container(
-                            margin: const EdgeInsets.symmetric(horizontal: 4),
+                            width: 120,
+                            margin: const EdgeInsetsDirectional.only(end: 10),
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
                               color: isSelected
-                                  ? AppTheme.emerald.withOpacity(0.12)
-                                  : Colors.white,
+                                  ? AppTheme.emerald.withValues(alpha: 0.14)
+                                  : AppTheme.cardBg(context),
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: isSelected
-                                    ? AppTheme.emerald
-                                    : AppTheme.cardBorder,
+                                color: isSelected ? AppTheme.emerald : AppTheme.borderColor(context),
                                 width: isSelected ? 2 : 1,
                               ),
                             ),
                             child: Column(
                               children: [
-                                Text((c['avatar'] ?? c['avatar_url'] ?? '👦').toString(),
-                                    style: const TextStyle(fontSize: 28)),
+                                Text(avatar, style: const TextStyle(fontSize: 28)),
                                 const SizedBox(height: 6),
                                 Text(
-                                  c['full_name'] ?? 'ابن',
+                                  (c['full_name'] ?? 'ابن').toString(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
                                   style: TextStyle(
-                                    fontWeight: isSelected
-                                        ? FontWeight.bold
-                                        : FontWeight.normal,
+                                    fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
                                     fontSize: 13,
+                                    color: AppTheme.titleColor(context),
                                   ),
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
                                   '${bal.toStringAsFixed(2)} ج.م',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 11,
                                     color: AppTheme.emeraldDark,
@@ -390,43 +396,43 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
                               ],
                             ),
                           ),
-                        ),
-                      );
-                    }).toList(),
+                        );
+                      }).toList(),
+                    ),
                   ),
                   const SizedBox(height: 20),
 
                   // Quick Amount Chips
-                  const Text(
+                  Text(
                     'المبلغ (ج.م):',
                     style: TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
-                      color: AppTheme.navy,
+                      color: AppTheme.titleColor(context),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
                     children: [50, 100, 150, 200].map((val) {
                       return GestureDetector(
                         onTap: () {
                           _amountController.text = val.toString();
                         },
                         child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                           decoration: BoxDecoration(
-                            color: Colors.white,
+                            color: AppTheme.cardBg(context),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: AppTheme.cardBorder),
+                            border: Border.all(color: AppTheme.borderColor(context)),
                           ),
                           child: Text(
                             '$val ج.م',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 12,
-                              color: AppTheme.navy,
+                              color: AppTheme.titleColor(context),
                             ),
                           ),
                         ),
@@ -439,7 +445,7 @@ class _AllowanceScreenState extends State<AllowanceScreen> {
                     controller: _amountController,
                     label: 'أو أدخل مبلغاً مخصصاً',
                     hint: 'مثلاً: 120',
-                    keyboardType: TextInputType.number,
+                    keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   ),
                   const SizedBox(height: 14),
 
