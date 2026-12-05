@@ -426,56 +426,40 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'تفعيل تطبيق المصادقة (إلزامي لحسابات الإدارة):',
+                'تفعيل تطبيق المصادقة (لحسابات الإدارة):',
                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
               ),
               const SizedBox(height: 6),
               const Text(
-                'امسح رمز QR بتطبيق Google/Microsoft Authenticator، أو أضف المفتاح السري يدوياً، ثم أدخل الرمز المكون من 6 أرقام.',
+                'اضغط "فتح في تطبيق المصادقة" أو انسخ المفتاح السري وأضفه يدوياً، ثم أدخل الرمز المكون من 6 أرقام.',
                 style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
               ),
-              if (qrBytes != null || (provisioningUri != null && provisioningUri.isNotEmpty)) ...[
-                const SizedBox(height: 14),
-                Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: qrBytes != null
-                        ? Image.memory(
-                            qrBytes,
-                            width: 180,
-                            height: 180,
-                            gaplessPlayback: true,
-                            errorBuilder: (context, error, stackTrace) =>
-                                (provisioningUri != null && provisioningUri.isNotEmpty)
-                                    ? QrImageView(
-                                        data: provisioningUri,
-                                        version: QrVersions.auto,
-                                        size: 180,
-                                        backgroundColor: Colors.white,
-                                      )
-                                    : const SizedBox.shrink(),
-                          )
-                        : QrImageView(
-                            data: provisioningUri!,
-                            version: QrVersions.auto,
-                            size: 180,
-                            backgroundColor: Colors.white,
-                          ),
+              if (provisioningUri != null && provisioningUri.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ElevatedButton.icon(
+                  onPressed: () => _openInAuthenticator(provisioningUri),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.gold.withValues(alpha: 0.16),
+                    foregroundColor: AppTheme.gold,
+                    elevation: 0,
+                    side: BorderSide(color: AppTheme.gold.withValues(alpha: 0.4)),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                  ),
+                  icon: const Icon(Icons.open_in_new, size: 17),
+                  label: const Text(
+                    'فتح في تطبيق المصادقة على هذا الجهاز 🔗',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
                   ),
                 ),
               ],
               if (secret != null && secret.isNotEmpty) ...[
-                const SizedBox(height: 14),
+                const SizedBox(height: 12),
                 const Text('المفتاح السري:', style: TextStyle(color: Colors.white70, fontSize: 12)),
                 const SizedBox(height: 6),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.06),
+                    color: Colors.white.withValues(alpha: 0.06),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Row(
@@ -509,14 +493,53 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                   ),
                 ),
               ],
-              if (provisioningUri != null && provisioningUri.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                TextButton.icon(
-                  onPressed: () => _openInAuthenticator(provisioningUri),
-                  icon: const Icon(Icons.open_in_new, size: 16, color: AppTheme.gold),
-                  label: const Text(
-                    'فتح في تطبيق المصادقة على هذا الجهاز',
-                    style: TextStyle(color: AppTheme.gold, fontSize: 12),
+              if (qrBytes != null || (provisioningUri != null && provisioningUri.isNotEmpty)) ...[
+                const SizedBox(height: 6),
+                Theme(
+                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero,
+                    iconColor: Colors.white54,
+                    collapsedIconColor: Colors.white54,
+                    title: const Text(
+                      'أو مسح رمز QR من جهاز آخر (اختياري)',
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                    children: [
+                      const SizedBox(height: 8),
+                      Center(
+                        child: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: qrBytes != null
+                              ? Image.memory(
+                                  qrBytes,
+                                  width: 160,
+                                  height: 160,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (context, error, stackTrace) =>
+                                      (provisioningUri != null && provisioningUri.isNotEmpty)
+                                          ? QrImageView(
+                                              data: provisioningUri,
+                                              version: QrVersions.auto,
+                                              size: 160,
+                                              backgroundColor: Colors.white,
+                                            )
+                                          : const SizedBox.shrink(),
+                                )
+                              : QrImageView(
+                                  data: provisioningUri!,
+                                  version: QrVersions.auto,
+                                  size: 160,
+                                  backgroundColor: Colors.white,
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                   ),
                 ),
               ],

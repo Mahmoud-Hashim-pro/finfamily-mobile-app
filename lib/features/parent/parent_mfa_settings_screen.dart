@@ -1143,32 +1143,43 @@ class _ParentMfaSettingsScreenState extends State<ParentMfaSettingsScreen> {
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    'امسح رمز QR بتطبيق Google/Microsoft Authenticator، أو انسخ المفتاح السري وأضفه يدوياً:',
+                                    'اضغط "فتح في تطبيق المصادقة" للإضافة تلقائياً على نفس الهاتف، أو انسخ المفتاح السري وأضفه يدوياً:',
                                     style: TextStyle(
                                       fontSize: 12,
                                       color: AppTheme.subtitleColor(context),
+                                      height: 1.45,
                                     ),
                                   ),
                                   if (_setupOtpauthUrl != null && _setupOtpauthUrl!.isNotEmpty) ...[
-                                    const SizedBox(height: 16),
-                                    Center(
-                                      child: Container(
-                                        padding: const EdgeInsets.all(12),
-                                        decoration: BoxDecoration(
-                                          color: Colors.white,
-                                          borderRadius: BorderRadius.circular(16),
-                                          border: Border.all(color: AppTheme.cardBorder),
+                                    const SizedBox(height: 12),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+                                        onPressed: () async {
+                                          try {
+                                            final uri = Uri.parse(_setupOtpauthUrl!);
+                                            final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+                                            if (!opened && context.mounted) {
+                                              ScaffoldMessenger.of(context).showSnackBar(
+                                                const SnackBar(
+                                                  content: Text('انسخ المفتاح السري بالأسفل وأضفه يدوياً داخل تطبيق المصادقة'),
+                                                ),
+                                              );
+                                            }
+                                          } catch (_) {}
+                                        },
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: AppTheme.navy,
+                                          foregroundColor: Colors.white,
+                                          padding: const EdgeInsets.symmetric(vertical: 12),
+                                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                         ),
-                                        child: QrImageView(
-                                          data: _setupOtpauthUrl!,
-                                          version: QrVersions.auto,
-                                          size: 180,
-                                          backgroundColor: Colors.white,
-                                        ),
+                                        icon: const Icon(Icons.open_in_new, size: 18),
+                                        label: const Text('فتح في تطبيق المصادقة تلقائياً 🔗'),
                                       ),
                                     ),
                                   ],
-                                  const SizedBox(height: 14),
+                                  const SizedBox(height: 12),
                                   Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                                     decoration: BoxDecoration(
@@ -1210,6 +1221,43 @@ class _ParentMfaSettingsScreenState extends State<ParentMfaSettingsScreen> {
                                       ],
                                     ),
                                   ),
+                                  if (_setupOtpauthUrl != null && _setupOtpauthUrl!.isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    Theme(
+                                      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                                      child: ExpansionTile(
+                                        tilePadding: EdgeInsets.zero,
+                                        title: Text(
+                                          'أو مسح رمز QR من جهاز آخر (اختياري)',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            fontWeight: FontWeight.w600,
+                                            color: AppTheme.subtitleColor(context),
+                                          ),
+                                        ),
+                                        children: [
+                                          const SizedBox(height: 8),
+                                          Center(
+                                            child: Container(
+                                              padding: const EdgeInsets.all(12),
+                                              decoration: BoxDecoration(
+                                                color: Colors.white,
+                                                borderRadius: BorderRadius.circular(16),
+                                                border: Border.all(color: AppTheme.cardBorder),
+                                              ),
+                                              child: QrImageView(
+                                                data: _setupOtpauthUrl!,
+                                                version: QrVersions.auto,
+                                                size: 160,
+                                                backgroundColor: Colors.white,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(height: 8),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
                                   const SizedBox(height: 18),
                                   Text(
                                     'أدخل الرمز الحالي من التطبيق (6 أرقام):',
