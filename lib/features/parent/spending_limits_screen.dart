@@ -255,7 +255,7 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                         suffixText: 'ج.م',
                         errorText: inputError,
                         filled: true,
-                        fillColor: AppTheme.backgroundLight,
+                        fillColor: AppTheme.scaffoldBg(context),
                         border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                       ),
                     ),
@@ -326,13 +326,13 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
           );
         },
       ),
-    );
+    ).whenComplete(() => controller.dispose());
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Text('حدود الصرف وحظر الفئات'),
       ),
@@ -432,9 +432,9 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                                         margin: const EdgeInsets.only(left: 8),
                                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                                         decoration: BoxDecoration(
-                                          color: isSelected ? AppTheme.navy : Colors.white,
+                                          color: isSelected ? AppTheme.navy : AppTheme.cardBg(context),
                                           borderRadius: BorderRadius.circular(12),
-                                          border: Border.all(color: isSelected ? AppTheme.navy : AppTheme.cardBorder),
+                                          border: Border.all(color: isSelected ? AppTheme.navy : AppTheme.borderColor(context)),
                                         ),
                                         child: Row(
                                           children: [
@@ -443,7 +443,7 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                                             Text(
                                               c['full_name'] ?? 'ابن',
                                               style: TextStyle(
-                                                color: isSelected ? Colors.white : AppTheme.navy,
+                                                color: isSelected ? Colors.white : AppTheme.titleColor(context),
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 12,
                                               ),
@@ -462,14 +462,14 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                             Container(
                               padding: const EdgeInsets.all(18),
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppTheme.cardBg(context),
                                 borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: AppTheme.cardBorder),
+                                border: Border.all(color: AppTheme.borderColor(context)),
                               ),
-                              child: const Row(
+                              child: Row(
                                 children: [
-                                  Text('🛡️', style: TextStyle(fontSize: 32)),
-                                  SizedBox(width: 14),
+                                  const Text('🛡️', style: TextStyle(fontSize: 32)),
+                                  const SizedBox(width: 14),
                                   Expanded(
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,14 +479,14 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                             fontSize: 15,
-                                            color: AppTheme.navy,
+                                            color: AppTheme.titleColor(context),
                                           ),
                                         ),
-                                        SizedBox(height: 4),
+                                        const SizedBox(height: 4),
                                         Text(
                                           'يمكنك تعيين حدود الصرف أو إلغائها أو وضعها 0 لمنع الشراء تماماً عبر بطاقة ميزة.',
                                           style: TextStyle(
-                                            color: AppTheme.textSecondary,
+                                            color: AppTheme.subtitleColor(context),
                                             fontSize: 11,
                                             height: 1.4,
                                           ),
@@ -500,9 +500,9 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                             const SizedBox(height: 24),
 
                             // Sliders Section
-                            const Text(
+                            Text(
                               'سقوف الصرف المسموحة:',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.navy),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.titleColor(context)),
                             ),
                             const SizedBox(height: 12),
 
@@ -552,17 +552,17 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                             const SizedBox(height: 24),
 
                             // Category Blocklist
-                            const Text(
+                            Text(
                               'الفئات المحظورة من الشراء:',
-                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.navy),
+                              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppTheme.titleColor(context)),
                             ),
                             const SizedBox(height: 12),
 
                             Container(
                               decoration: BoxDecoration(
-                                color: Colors.white,
+                                color: AppTheme.cardBg(context),
                                 borderRadius: BorderRadius.circular(20),
-                                border: Border.all(color: AppTheme.cardBorder),
+                                border: Border.all(color: AppTheme.borderColor(context)),
                               ),
                               child: Column(
                                 children: _blockedCategories.keys.map((catKey) {
@@ -575,7 +575,7 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
                                       style: TextStyle(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w600,
-                                        color: isBlocked ? AppTheme.coral : AppTheme.navy,
+                                        color: isBlocked ? AppTheme.coral : AppTheme.titleColor(context),
                                       ),
                                     ),
                                     value: isBlocked,
@@ -611,10 +611,10 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
     required VoidCallback onEditCustom,
   }) {
     final String displayValue;
-    Color valueColor = AppTheme.navy;
+    Color valueColor = AppTheme.titleColor(context);
     if (value == null) {
       displayValue = 'بدون حد (غير مقيد)';
-      valueColor = AppTheme.textSecondary;
+      valueColor = AppTheme.subtitleColor(context);
     } else if (value == 0) {
       displayValue = '0 ج.م (معطل)';
       valueColor = AppTheme.coral;
@@ -625,38 +625,47 @@ class _SpendingLimitsScreenState extends State<SpendingLimitsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: AppTheme.cardBg(context),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.cardBorder),
+        border: Border.all(color: AppTheme.borderColor(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                title,
-                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14, color: AppTheme.titleColor(context)),
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
-              InkWell(
-                onTap: onEditCustom,
-                borderRadius: BorderRadius.circular(8),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  child: Row(
-                    children: [
-                      Text(
-                        displayValue,
-                        style: TextStyle(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 14,
-                          color: valueColor,
+              const SizedBox(width: 8),
+              Flexible(
+                child: InkWell(
+                  onTap: onEditCustom,
+                  borderRadius: BorderRadius.circular(8),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Flexible(
+                          child: Text(
+                            displayValue,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w900,
+                              fontSize: 13,
+                              color: valueColor,
+                            ),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 4),
-                      const Icon(Icons.edit, size: 14, color: AppTheme.textMuted),
-                    ],
+                        const SizedBox(width: 4),
+                        const Icon(Icons.edit, size: 14, color: AppTheme.textMuted),
+                      ],
+                    ),
                   ),
                 ),
               ),

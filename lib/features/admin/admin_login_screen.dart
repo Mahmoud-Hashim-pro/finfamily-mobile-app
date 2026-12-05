@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../config/theme.dart';
 import '../../core/auth_state.dart';
@@ -433,7 +434,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                 'امسح رمز QR بتطبيق Google/Microsoft Authenticator، أو أضف المفتاح السري يدوياً، ثم أدخل الرمز المكون من 6 أرقام.',
                 style: TextStyle(color: Colors.white60, fontSize: 12, height: 1.4),
               ),
-              if (qrBytes != null) ...[
+              if (qrBytes != null || (provisioningUri != null && provisioningUri.isNotEmpty)) ...[
                 const SizedBox(height: 14),
                 Center(
                   child: Container(
@@ -442,13 +443,28 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                       color: Colors.white,
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Image.memory(
-                      qrBytes,
-                      width: 180,
-                      height: 180,
-                      gaplessPlayback: true,
-                      errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
-                    ),
+                    child: qrBytes != null
+                        ? Image.memory(
+                            qrBytes,
+                            width: 180,
+                            height: 180,
+                            gaplessPlayback: true,
+                            errorBuilder: (context, error, stackTrace) =>
+                                (provisioningUri != null && provisioningUri.isNotEmpty)
+                                    ? QrImageView(
+                                        data: provisioningUri,
+                                        version: QrVersions.auto,
+                                        size: 180,
+                                        backgroundColor: Colors.white,
+                                      )
+                                    : const SizedBox.shrink(),
+                          )
+                        : QrImageView(
+                            data: provisioningUri!,
+                            version: QrVersions.auto,
+                            size: 180,
+                            backgroundColor: Colors.white,
+                          ),
                   ),
                 ),
               ],

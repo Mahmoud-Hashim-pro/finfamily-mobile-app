@@ -102,10 +102,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
 
   // Transactions data
   List<dynamic> _transactions = [];
+  String _txSearchQuery = '';
+  final TextEditingController _txSearchController = TextEditingController();
 
   // DB Health & Security data
   Map<String, dynamic>? _dbHealth;
   Map<String, dynamic>? _securityAlerts;
+  String? _partialWarning;
 
   @override
   void initState() {
@@ -118,6 +121,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   void dispose() {
     _cardSearchDebounce?.cancel();
     _cardSearchController.dispose();
+    _txSearchController.dispose();
     _tabController.dispose();
     super.dispose();
   }
@@ -143,30 +147,56 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
       _isLoading = true;
       _isLoadingMoreCards = false;
       _errorMessage = null;
+      _partialWarning = null;
     });
 
     try {
       final client = ApiClient();
-      
-      // Parallel fetch of admin data
+
+      Future<dynamic> safeGet(String path, {Map<String, dynamic>? query}) async {
+        try {
+          final res = await client.get(path, queryParameters: query);
+          return res.data;
+        } catch (e) {
+          return e;
+        }
+      }
+
+      // Isolated parallel fetch so one failing admin section does not blank the whole dashboard
       final results = await Future.wait([
-        client.get(ApiConfig.adminOverview),
-        client.get(ApiConfig.adminCards, queryParameters: _cardsQuery()),
-        client.get(ApiConfig.adminTransactions),
-        client.get(ApiConfig.adminDbHealth),
-        client.get(ApiConfig.adminSecurityAlerts),
+        safeGet(ApiConfig.adminOverview),
+        safeGet(ApiConfig.adminCards, query: _cardsQuery()),
+        safeGet(ApiConfig.adminTransactions),
+        safeGet(ApiConfig.adminDbHealth),
+        safeGet(ApiConfig.adminSecurityAlerts),
       ]);
 
       if (!mounted) return;
+
+      final failures = results.where((r) => r is Exception || r is Error || r is! Map).toList();
+      if (failures.length == results.length) {
+        setState(() {
+          _isLoading = false;
+          _errorMessage = ApiErrorHandler.getErrorMessage(failures.first);
+        });
+        return;
+      }
+
       setState(() {
-        _overview = results[0].data;
-        if (requestId == _cardsRequestId) {
-          _cards = List<dynamic>.from(results[1].data['items'] ?? []);
-          _cardsTotal = _readTotal(results[1].data, _cards.length);
+        if (results[0] is Map) _overview = Map<String, dynamic>.from(results[0] as Map);
+        if (results[1] is Map && requestId == _cardsRequestId) {
+          final cardsData = results[1] as Map;
+          _cards = List<dynamic>.from(cardsData['items'] ?? []);
+          _cardsTotal = _readTotal(cardsData, _cards.length);
         }
-        _transactions = results[2].data['items'] ?? [];
-        _dbHealth = results[3].data;
-        _securityAlerts = results[4].data;
+        if (results[2] is Map) {
+          _transactions = List<dynamic>.from((results[2] as Map)['items'] ?? []);
+        }
+        if (results[3] is Map) _dbHealth = Map<String, dynamic>.from(results[3] as Map);
+        if (results[4] is Map) _securityAlerts = Map<String, dynamic>.from(results[4] as Map);
+        if (failures.isNotEmpty) {
+          _partialWarning = 'تعذر تحميل بعض أقسام لوحة الإدارة (${failures.length}/5). اسحب للتحديث.';
+        }
         _isLoading = false;
       });
     } catch (e) {
@@ -220,7 +250,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   Future<void> _updateCardStatus(String walletId, String newStatus, String childName) async {
     try {
       await ApiClient().patch(
-        '/admin/cards/$walletId/status',
+        ApiConfig.adminCardStatus(walletId),
         data: {'card_status': newStatus},
       );
 
@@ -277,6 +307,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
             icon: const Icon(Icons.logout, color: AppTheme.coral),
             tooltip: 'تسجيل الخروج',
             onPressed: () async {
+              final confirmed = await showDialog<bool>(
+                context: context,
+                builder: (ctx) => AlertDialog(
+                  backgroundColor: const Color(0xFF131D38),
+                  title: const Text('تأكيد تسجيل الخروج', style: TextStyle(color: Colors.white)),
+                  content: const Text(
+                    'هل تريد الخروج من لوحة الإدارة العليا؟',
+                    style: TextStyle(color: Colors.white70),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('إلغاء', style: TextStyle(color: Colors.white60)),
+                    ),
+                    ElevatedButton(
+                      onPressed: () => Navigator.pop(ctx, true),
+                      style: ElevatedButton.styleFrom(backgroundColor: AppTheme.coral),
+                      child: const Text('خروج'),
+                    ),
+                  ],
+                ),
+              );
+              if (confirmed != true || !context.mounted) return;
               await Provider.of<AuthState>(context, listen: false).logout();
               if (!context.mounted) return;
               Navigator.pushAndRemoveUntil(
@@ -361,16 +414,32 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
     final totals = _overview?['totals'] ?? {};
     final liquidity = _overview?['liquidity'] ?? {};
     final operations = _overview?['operations'] ?? {};
+    final dbHealthy = AdminDashboardFormat.isDbHealthy(_dbHealth);
 
     return RefreshIndicator(
       onRefresh: _loadAllAdminData,
       color: AppTheme.gold,
       backgroundColor: const Color(0xFF0A1128),
       child: SingleChildScrollView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            if (_partialWarning != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 12),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.amber.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.amber.withValues(alpha: 0.4)),
+                ),
+                child: Text(
+                  _partialWarning!,
+                  style: const TextStyle(color: Colors.amberAccent, fontSize: 12),
+                ),
+              ),
             // Master Liquidity Card
             Container(
               padding: const EdgeInsets.all(20),
@@ -381,16 +450,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: AppTheme.gold.withOpacity(0.4)),
+                border: Border.all(color: AppTheme.gold.withValues(alpha: 0.4)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Row(
+                  Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('إجمالي السيولة المودعة بالنظام 🏦', style: TextStyle(color: Colors.white70, fontSize: 13)),
-                      Text('Neon Active 🟢', style: TextStyle(color: AppTheme.emerald, fontSize: 11, fontWeight: FontWeight.bold)),
+                      const Expanded(
+                        child: Text(
+                          'إجمالي السيولة المودعة بالنظام 🏦',
+                          style: TextStyle(color: Colors.white70, fontSize: 13),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      Text(
+                        dbHealthy ? 'Neon Active 🟢' : 'DB Degraded 🔴',
+                        style: TextStyle(
+                          color: dbHealthy ? AppTheme.emerald : AppTheme.coral,
+                          fontSize: 11,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: 10),
@@ -685,17 +767,64 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
   // Tab 3: Transactions
   // ---------------------------------------------------------------------------
   Widget _buildTransactionsTab() {
+    final q = _txSearchQuery.trim().toLowerCase();
+    final filteredTx = _transactions.where((t) {
+      if (q.isEmpty) return true;
+      final merchant = (t['merchant'] ?? '').toString().toLowerCase();
+      final child = (t['child_name'] ?? '').toString().toLowerCase();
+      final fam = (t['family_name'] ?? '').toString().toLowerCase();
+      final cat = (t['category'] ?? '').toString().toLowerCase();
+      final status = (t['status'] ?? '').toString().toLowerCase();
+      return merchant.contains(q) || child.contains(q) || fam.contains(q) || cat.contains(q) || status.contains(q);
+    }).toList();
+
     return RefreshIndicator(
       onRefresh: _loadAllAdminData,
       color: AppTheme.gold,
       backgroundColor: const Color(0xFF0A1128),
-      child: _transactions.isEmpty
-          ? const Center(child: Text('لا توجد عمليات مسجلة بعد في النظام', style: TextStyle(color: Colors.white54)))
-          : ListView.builder(
-              padding: const EdgeInsets.all(16),
-              itemCount: _transactions.length,
-              itemBuilder: (context, index) {
-                final t = _transactions[index];
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              controller: _txSearchController,
+              style: const TextStyle(color: Colors.white),
+              onChanged: (v) => setState(() => _txSearchQuery = v),
+              decoration: InputDecoration(
+                hintText: 'ابحث باسم التاجر أو الطفل أو العائلة أو الفئة...',
+                hintStyle: const TextStyle(color: Colors.white38, fontSize: 13),
+                prefixIcon: const Icon(Icons.search, color: AppTheme.gold),
+                suffixIcon: _txSearchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear, color: Colors.white54, size: 20),
+                        onPressed: () {
+                          _txSearchController.clear();
+                          setState(() => _txSearchQuery = '');
+                        },
+                      ),
+                filled: true,
+                fillColor: const Color(0xFF131D38),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
+              ),
+            ),
+          ),
+          Expanded(
+            child: filteredTx.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 120),
+                      Center(child: Text('لا توجد عمليات مطابقة في النظام', style: TextStyle(color: Colors.white54))),
+                    ],
+                  )
+                : ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(16),
+                    itemCount: filteredTx.length,
+                    itemBuilder: (context, index) {
+                      final t = filteredTx[index];
                 // /admin/transactions items are card purchases: {merchant, category, amount, status, decline_reason, created_at}
                 final status = t['status']?.toString();
                 final merchant = (t['merchant'] ?? 'معاملة بنكية').toString();
@@ -772,6 +901,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> with Single
                 );
               },
             ),
+          ),
+        ],
+      ),
     );
   }
 

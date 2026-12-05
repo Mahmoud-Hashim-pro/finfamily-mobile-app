@@ -152,6 +152,7 @@ class _ParentCoachScreenState extends State<ParentCoachScreen> {
 
       setState(() {
         if (status == 'emergency_disabled' ||
+            status == 'provider_not_configured' ||
             status == 'quota_exceeded' ||
             status == 'spend_ceiling_exceeded') {
           _messages.add({
@@ -258,8 +259,9 @@ class _ParentCoachScreenState extends State<ParentCoachScreen> {
       );
     }
 
-    // Assistant messages: informative notice bubble for emergency_disabled, quota_exceeded, or spend_ceiling_exceeded
+    // Assistant messages: informative notice bubble for emergency_disabled, provider_not_configured, quota_exceeded, or spend_ceiling_exceeded
     if (status == 'emergency_disabled' ||
+        status == 'provider_not_configured' ||
         status == 'quota_exceeded' ||
         status == 'spend_ceiling_exceeded') {
       final IconData noticeIcon;
@@ -527,16 +529,17 @@ class _ParentCoachScreenState extends State<ParentCoachScreen> {
         ),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white,
+          color: AppTheme.cardBg(context),
           borderRadius: const BorderRadius.only(
             topLeft: Radius.circular(18),
             topRight: Radius.circular(18),
             bottomLeft: Radius.circular(18),
             bottomRight: Radius.zero,
           ),
+          border: AppTheme.isDark(context) ? Border.all(color: AppTheme.borderColor(context)) : null,
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.04),
+              color: Colors.black.withValues(alpha: 0.04),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -547,8 +550,8 @@ class _ParentCoachScreenState extends State<ParentCoachScreen> {
           children: [
             Text(
               text,
-              style: const TextStyle(
-                color: AppTheme.textPrimary,
+              style: TextStyle(
+                color: AppTheme.titleColor(context),
                 fontSize: 14,
                 height: 1.45,
               ),
@@ -569,7 +572,7 @@ class _ParentCoachScreenState extends State<ParentCoachScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundLight,
+      backgroundColor: AppTheme.scaffoldBg(context),
       appBar: AppBar(
         title: const Row(
           mainAxisSize: MainAxisSize.min,
@@ -592,9 +595,9 @@ class _ParentCoachScreenState extends State<ParentCoachScreen> {
                 itemBuilder: (context, index) {
                   final prompt = _quickPrompts[index];
                   return ActionChip(
-                    label: Text(prompt, style: const TextStyle(fontSize: 12)),
-                    backgroundColor: Colors.white,
-                    side: const BorderSide(color: AppTheme.cardBorder),
+                    label: Text(prompt, style: TextStyle(fontSize: 12, color: AppTheme.titleColor(context))),
+                    backgroundColor: AppTheme.cardBg(context),
+                    side: BorderSide(color: AppTheme.borderColor(context)),
                     onPressed: _isTyping
                         ? null
                         : () {
@@ -641,7 +644,7 @@ class _ParentCoachScreenState extends State<ParentCoachScreen> {
             // Bottom Input Bar
             Container(
               padding: const EdgeInsets.all(12),
-              color: Colors.white,
+              color: AppTheme.cardBg(context),
               child: Row(
                 children: [
                   Expanded(
