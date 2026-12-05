@@ -74,6 +74,7 @@ class ApiClient {
                 path.contains('/mfa/disable') ||
                 path.contains('/mfa/recovery-codes/regenerate') ||
                 path.contains('/auth/reauth') ||
+                path.contains('/auth/logout') ||
                 path.contains('/auth/account') ||
                 path.contains('/change-password') ||
                 path.contains('/reset-pin') ||

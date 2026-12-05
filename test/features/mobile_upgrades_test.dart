@@ -56,7 +56,7 @@ void main() {
   });
 
   group('Theme & AppPreferencesProvider', () {
-    test('provides both Light and Dark Material 3 themes', () {
+    testWidgets('provides both Light and Dark Material 3 themes', (tester) async {
       expect(AppTheme.lightTheme.brightness, Brightness.light);
       expect(AppTheme.darkTheme.brightness, Brightness.dark);
     });

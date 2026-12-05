@@ -12,6 +12,8 @@ class AppPreferencesProvider extends ChangeNotifier {
   bool _biometricLockEnabled = false;
   bool _notificationsEnabled = true;
   bool _loaded = false;
+  // Bumped by every setter so a slower in-flight load() never overwrites a newer user choice
+  int _mutations = 0;
 
   ThemeMode get themeMode => _themeMode;
   bool get isDarkMode => _themeMode == ThemeMode.dark;
@@ -24,8 +26,10 @@ class AppPreferencesProvider extends ChangeNotifier {
   }
 
   Future<void> load() async {
+    final startMutations = _mutations;
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (startMutations != _mutations) return;
       final rawTheme = prefs.getString(_keyThemeMode) ?? 'light';
       switch (rawTheme) {
         case 'dark':
@@ -48,6 +52,7 @@ class AppPreferencesProvider extends ChangeNotifier {
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
+    _mutations++;
     _themeMode = mode;
     notifyListeners();
     try {
@@ -60,6 +65,7 @@ class AppPreferencesProvider extends ChangeNotifier {
   }
 
   Future<void> setBiometricLockEnabled(bool enabled) async {
+    _mutations++;
     _biometricLockEnabled = enabled;
     notifyListeners();
     try {
@@ -69,6 +75,7 @@ class AppPreferencesProvider extends ChangeNotifier {
   }
 
   Future<void> setNotificationsEnabled(bool enabled) async {
+    _mutations++;
     _notificationsEnabled = enabled;
     notifyListeners();
     try {
